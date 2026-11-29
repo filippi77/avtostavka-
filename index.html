@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Немецкий с нуля</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --card: #ffffff; --text: #1f2328; --muted: #6b7078;
+    --line: #e4e1da; --accent: #2f6fde; --accent-soft: #e6eefc;
+    --ok: #1f9d55; --ok-soft: #e3f5ea; --bad: #d64545; --bad-soft: #fbe7e7;
+    --der: #2f6fde; --die: #d64545; --das: #1f9d55;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #16181c; --card: #1f2227; --text: #eceef1; --muted: #9aa0a8;
+      --line: #2e3238; --accent: #6b9bff; --accent-soft: #233150;
+      --ok: #4cc77f; --ok-soft: #1d3a2a; --bad: #ff7a7a; --bad-soft: #432427;
+      --der: #6b9bff; --die: #ff7a7a; --das: #4cc77f;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  header h1 { font-size: 24px; margin: 0; flex: 1; }
+  .back { background: none; border: 0; color: var(--accent); font-size: 17px; cursor: pointer; padding: 4px 0; }
+  .muted { color: var(--muted); }
+  .progress { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+  .progress > div { height: 100%; background: var(--ok); transition: width .3s; }
+  .summary { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 16px; }
+  .summary b { font-size: 22px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .tile {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    padding: 16px; text-align: left; cursor: pointer; color: inherit; font: inherit;
+    display: flex; flex-direction: column; gap: 8px; transition: transform .1s, border-color .2s;
+  }
+  .tile:hover { border-color: var(--accent); }
+  .tile:active { transform: scale(.98); }
+  .tile .icon { font-size: 32px; line-height: 1; }
+  .tile .name { font-weight: 600; }
+  .tile .sub { font-size: 14px; color: var(--muted); }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    border: 0; border-radius: 12px; padding: 14px 18px; font: inherit; font-weight: 600;
+    cursor: pointer; background: var(--accent); color: #fff; width: 100%;
+  }
+  .btn.secondary { background: var(--accent-soft); color: var(--accent); }
+  .btn.ok { background: var(--ok); }
+  .btn.bad { background: var(--bad); }
+  .row { display: flex; gap: 10px; margin-top: 14px; }
+  .list { background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; margin-top: 16px; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); }
+  .item:first-child { border-top: 0; }
+  .item .de { font-weight: 600; }
+  .item .ru { color: var(--muted); font-size: 15px; }
+  .item .grow { flex: 1; min-width: 0; }
+  .check { color: var(--ok); font-weight: 700; }
+  .say { background: var(--accent-soft); color: var(--accent); border: 0; border-radius: 50%; width: 40px; height: 40px; font-size: 18px; cursor: pointer; flex-shrink: 0; }
+  .der { color: var(--der); } .die { color: var(--die); } .das { color: var(--das); }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; margin-top: 10px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+    min-height: 260px; padding: 28px 20px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; text-align: center; gap: 10px; cursor: pointer;
+    margin-top: 14px; user-select: none;
+  }
+  .card .big { font-size: 34px; font-weight: 700; line-height: 1.2; }
+  .card .pr { color: var(--muted); }
+  .card .tr { font-size: 22px; }
+  .hint { font-size: 14px; color: var(--muted); }
+  .options { display: grid; gap: 10px; margin-top: 16px; }
+  .opt {
+    background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 14px;
+    font: inherit; color: inherit; cursor: pointer; text-align: left;
+  }
+  .opt:hover:not(:disabled) { border-color: var(--accent); }
+  .opt.right { border-color: var(--ok); background: var(--ok-soft); }
+  .opt.wrong { border-color: var(--bad); background: var(--bad-soft); }
+  .opt:disabled { cursor: default; }
+  .center { text-align: center; }
+  .result { font-size: 56px; margin: 10px 0; }
+  .tips .item { align-items: flex-start; }
+  .tips .letter { font-size: 22px; font-weight: 700; min-width: 64px; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+
+<script>
+// Слова: [немецкий, русский, произношение русскими буквами]
+const TOPICS = [
+  { id: 'greet', icon: '👋', title: 'Приветствия', words: [
+    ['Hallo', 'Привет', 'хало'],
+    ['Guten Morgen', 'Доброе утро', 'гутэн моргэн'],
+    ['Guten Tag', 'Добрый день', 'гутэн таг'],
+    ['Guten Abend', 'Добрый вечер', 'гутэн абэнт'],
+    ['Tschüss', 'Пока', 'чюс'],
+    ['Auf Wiedersehen', 'До свидания', 'ауф видэрзээн'],
+    ['Danke', 'Спасибо', 'данкэ'],
+    ['Bitte', 'Пожалуйста', 'битэ'],
+    ['Ja', 'Да', 'я'],
+    ['Nein', 'Нет', 'найн'],
+    ['Entschuldigung', 'Извините', 'энтшульдигунг'],
+  ]},
+  { id: 'phrases', icon: '💬', title: 'Первые фразы', words: [
+    ['Wie heißt du?', 'Как тебя зовут?', 'ви хайст ду'],
+    ['Ich heiße Anna.', 'Меня зовут Анна.', 'их хайсэ анна'],
+    ['Wie geht es dir?', 'Как у тебя дела?', 'ви гэт эс дир'],
+    ['Mir geht es gut.', 'У меня всё хорошо.', 'мир гэт эс гут'],
+    ['Ich verstehe nicht.', 'Я не понимаю.', 'их фэрштээ нихт'],
+    ['Sprechen Sie Russisch?', 'Вы говорите по-русски?', 'шпрэхэн зи руссиш'],
+    ['Wo ist die Toilette?', 'Где туалет?', 'во ист ди туалэтэ'],
+    ['Wie viel kostet das?', 'Сколько это стоит?', 'ви филь костэт дас'],
+  ]},
+  { id: 'numbers', icon: '🔢', title: 'Числа 1–10', words: [
+    ['eins', 'один (1)', 'айнс'],
+    ['zwei', 'два (2)', 'цвай'],
+    ['drei', 'три (3)', 'драй'],
+    ['vier', 'четыре (4)', 'фир'],
+    ['fünf', 'пять (5)', 'фюнф'],
+    ['sechs', 'шесть (6)', 'зэкс'],
+    ['sieben', 'семь (7)', 'зибэн'],
+    ['acht', 'восемь (8)', 'ахт'],
+    ['neun', 'девять (9)', 'нойн'],
+    ['zehn', 'десять (10)', 'цэн'],
+  ]},
+  { id: 'colors', icon: '🎨', title: 'Цвета', words: [
+    ['rot', 'красный', 'рот'],
+    ['blau', 'синий', 'блау'],
+    ['grün', 'зелёный', 'грюн'],
+    ['gelb', 'жёлтый', 'гэльп'],
+    ['schwarz', 'чёрный', 'шварц'],
+    ['weiß', 'белый', 'вайс'],
+    ['braun', 'коричневый', 'браун'],
+    ['grau', 'серый', 'грау'],
+    ['rosa', 'розовый', 'роза'],
+  ]},
+  { id: 'family', icon: '👨‍👩‍👧', title: 'Семья', words: [
+    ['die Mutter', 'мама', 'ди мутэр'],
+    ['der Vater', 'папа', 'дэр фатэр'],
+    ['der Bruder', 'брат', 'дэр брудэр'],
+    ['die Schwester', 'сестра', 'ди швэстэр'],
+    ['der Sohn', 'сын', 'дэр зон'],
+    ['die Tochter', 'дочь', 'ди тохтэр'],
+    ['die Oma', 'бабушка', 'ди ома'],
+    ['der Opa', 'дедушка', 'дэр опа'],
+    ['das Kind', 'ребёнок', 'дас кинт'],
+    ['die Familie', 'семья', 'ди фамилиэ'],
+  ]},
+  { id: 'food', icon: '🍎', title: 'Еда и напитки', words: [
+    ['das Brot', 'хлеб', 'дас брот'],
+    ['das Wasser', 'вода', 'дас вассэр'],
+    ['der Apfel', 'яблоко', 'дэр апфэль'],
+    ['die Milch', 'молоко', 'ди мильх'],
+    ['der Kaffee', 'кофе', 'дэр кафэ'],
+    ['der Tee', 'чай', 'дэр тэ'],
+    ['das Ei', 'яйцо', 'дас ай'],
+    ['der Käse', 'сыр', 'дэр кэзэ'],
+    ['das Fleisch', 'мясо', 'дас флайш'],
+    ['die Suppe', 'суп', 'ди зуппэ'],
+  ]},
+  { id: 'home', icon: '🏠', title: 'Дом', words: [
+    ['das Haus', 'дом', 'дас хаус'],
+    ['die Tür', 'дверь', 'ди тюр'],
+    ['das Fenster', 'окно', 'дас фэнстэр'],
+    ['der Tisch', 'стол', 'дэр тиш'],
+    ['der Stuhl', 'стул', 'дэр штуль'],
+    ['das Bett', 'кровать', 'дас бэт'],
+    ['die Küche', 'кухня', 'ди кюхэ'],
+    ['das Zimmer', 'комната', 'дас циммэр'],
+  ]},
+  { id: 'animals', icon: '🐶', title: 'Животные', words: [
+    ['der Hund', 'собака', 'дэр хунт'],
+    ['die Katze', 'кошка', 'ди кацэ'],
+    ['der Vogel', 'птица', 'дэр фогэль'],
+    ['das Pferd', 'лошадь', 'дас пфэрт'],
+    ['die Kuh', 'корова', 'ди ку'],
+    ['der Fisch', 'рыба', 'дэр фиш'],
+    ['die Maus', 'мышь', 'ди маус'],
+  ]},
+  { id: 'days', icon: '📅', title: 'Дни недели', words: [
+    ['der Montag', 'понедельник', 'дэр монтаг'],
+    ['der Dienstag', 'вторник', 'дэр динстаг'],
+    ['der Mittwoch', 'среда', 'дэр митвох'],
+    ['der Donnerstag', 'четверг', 'дэр доннэрстаг'],
+    ['der Freitag', 'пятница', 'дэр фрайтаг'],
+    ['der Samstag', 'суббота', 'дэр замстаг'],
+    ['der Sonntag', 'воскресенье', 'дэр зонтаг'],
+  ]},
+];
+
+const TIPS = [
+  ['ä', 'как «э»', 'Käse — кэзэ'],
+  ['ö', 'среднее между «о» и «э»', 'schön — шён'],
+  ['ü', 'как «ю» (губы трубочкой)', 'grün — грюн'],
+  ['ß', 'как «с»', 'weiß — вайс'],
+  ['ei', 'читается «ай»', 'nein — найн'],
+  ['ie', 'читается долгое «и»', 'vier — фир'],
+  ['eu', 'читается «ой»', 'neun — нойн'],
+  ['sch', 'читается «ш»', 'Tisch — тиш'],
+  ['ch', 'мягкое «х»', 'ich — их'],
+  ['z', 'читается «ц»', 'zehn — цэн'],
+  ['w', 'читается «в»', 'Wasser — вассэр'],
+  ['v', 'обычно «ф»', 'Vater — фатэр'],
+  ['s', 'перед гласной — «з»', 'Sohn — зон'],
+  ['st / sp', 'в начале слова — «шт» / «шп»', 'Stuhl — штуль'],
+];
+
+// ---------- Прогресс (хранится в браузере) ----------
+const STORE = 'deutsch-progress-v1';
+let progress = { known: {}, best: {} };
+try { progress = Object.assign(progress, JSON.parse(localStorage.getItem(STORE)) || {}); } catch (e) {}
+function save() { try { localStorage.setItem(STORE, JSON.stringify(progress)); } catch (e) {} }
+const key = (t, i) => t.id + ':' + i;
+const knownCount = t => t.words.filter((_, i) => progress.known[key(t, i)]).length;
+
+// ---------- Озвучка ----------
+function speak(text) {
+  if (!('speechSynthesis' in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'de-DE';
+  u.rate = 0.85;
+  const voice = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith('de'));
+  if (voice) u.voice = voice;
+  speechSynthesis.speak(u);
+}
+if ('speechSynthesis' in window) speechSynthesis.getVoices();
+
+// ---------- Помощники ----------
+const app = document.getElementById('app');
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+function colored(de) {
+  const m = de.match(/^(der|die|das) (.+)$/);
+  return m ? `<span class="${m[1]}">${m[1]}</span> ${esc(m[2])}` : esc(de);
+}
+function header(title, onBack) {
+  return `<header>${onBack ? '<button class="back" id="back">← Назад</button>' : ''}<h1>${title}</h1></header>`;
+}
+function bindBack(fn) { const b = document.getElementById('back'); if (b) b.onclick = fn; }
+
+// ---------- Главный экран ----------
+function home() {
+  const total = TOPICS.reduce((s, t) => s + t.words.length, 0);
+  const known = TOPICS.reduce((s, t) => s + knownCount(t), 0);
+  app.innerHTML = header('🇩🇪 Немецкий с нуля') + `
+    <div class="summary">
+      <div>Выучено слов: <b>${known}</b> из ${total}</div>
+      <div class="progress" style="margin-top:10px"><div style="width:${total ? known / total * 100 : 0}%"></div></div>
+    </div>
+    <div class="grid">
+      <button class="tile" data-tips>
+        <span class="icon">🔤</span><span class="name">Как читать</span>
+        <span class="sub">Начните отсюда</span>
+      </button>
+      ${TOPICS.map((t, i) => `
+        <button class="tile" data-topic="${i}">
+          <span class="icon">${t.icon}</span><span class="name">${t.title}</span>
+          <span class="sub">${knownCount(t)} / ${t.words.length} слов${progress.best[t.id] != null ? ' · тест ' + progress.best[t.id] + '%' : ''}</span>
+          <div class="progress"><div style="width:${knownCount(t) / t.words.length * 100}%"></div></div>
+        </button>`).join('')}
+    </div>`;
+  app.querySelector('[data-tips]').onclick = tips;
+  app.querySelectorAll('[data-topic]').forEach(b => b.onclick = () => topic(TOPICS[b.dataset.topic]));
+}
+
+// ---------- Правила чтения ----------
+function tips() {
+  app.innerHTML = header('Как читать', home) + `
+    <p class="muted">Немецкий читается почти так, как пишется. Запомните эти сочетания букв — и вы сможете прочитать любое слово.</p>
+    <div class="list tips">${TIPS.map(([l, d, ex]) => `
+      <div class="item">
+        <div class="letter">${l}</div>
+        <div class="grow"><div>${d}</div><div class="ru">${ex}</div></div>
+        <button class="say" data-say="${esc(ex.split(' — ')[0])}" aria-label="Послушать">🔊</button>
+      </div>`).join('')}</div>`;
+  bindBack(home);
+  app.querySelectorAll('[data-say]').forEach(b => b.onclick = () => speak(b.dataset.say));
+}
+
+// ---------- Экран темы ----------
+function topic(t) {
+  const hasNouns = t.words.some(w => /^(der|die|das) /.test(w[0]));
+  app.innerHTML = header(`${t.icon} ${t.title}`, home) + `
+    <div class="row">
+      <button class="btn" id="cards">🃏 Карточки</button>
+      <button class="btn secondary" id="quiz">✅ Тест</button>
+    </div>
+    ${hasNouns ? `<div class="legend"><span class="der">der — мужской род</span><span class="die">die — женский</span><span class="das">das — средний</span></div>` : ''}
+    <div class="list">${t.words.map((w, i) => `
+      <div class="item">
+        <div class="grow"><div class="de">${colored(w[0])}</div><div class="ru">${esc(w[1])} · [${esc(w[2])}]</div></div>
+        ${progress.known[key(t, i)] ? '<span class="check">✓</span>' : ''}
+        <button class="say" data-i="${i}" aria-label="Послушать">🔊</button>
+      </div>`).join('')}</div>`;
+  bindBack(home);
+  document.getElementById('cards').onclick = () => cards(t);
+  document.getElementById('quiz').onclick = () => quiz(t);
+  app.querySelectorAll('[data-i]').forEach(b => b.onclick = () => speak(t.words[b.dataset.i][0]));
+}
+
+// ---------- Карточки ----------
+function cards(t) {
+  let queue = shuffle(t.words.map((_, i) => i));
+  let done = 0;
+  const total = queue.length;
+  function show() {
+    if (!queue.length) return finish();
+    const i = queue[0], w = t.words[i];
+    let flipped = false;
+    app.innerHTML = header('Карточки', () => topic(t)) + `
+      <div class="progress"><div style="width:${done / total * 100}%"></div></div>
+      <div class="card" id="card">
+        <div class="big">${colored(w[0])}</div>
+        <div class="hint" id="hint">Нажмите, чтобы увидеть перевод</div>
+        <div id="back-side" hidden>
+          <div class="pr">[${esc(w[2])}]</div>
+          <div class="tr">${esc(w[1])}</div>
+        </div>
+      </div>
+      <div class="row">
+        <button class="btn secondary" id="speak">🔊 Послушать</button>
+      </div>
+      <div class="row" id="answer" hidden>
+        <button class="btn bad" id="again">🔁 Ещё раз</button>
+        <button class="btn ok" id="know">👍 Знаю</button>
+      </div>`;
+    bindBack(() => topic(t));
+    speak(w[0]);
+    const flip = () => {
+      if (flipped) return;
+      flipped = true;
+      document.getElementById('hint').hidden = true;
+      document.getElementById('back-side').hidden = false;
+      document.getElementById('answer').hidden = false;
+    };
+    document.getElementById('card').onclick = flip;
+    document.getElementById('speak').onclick = () => speak(w[0]);
+    document.getElementById('know').onclick = () => {
+      progress.known[key(t, i)] = true; save();
+      queue.shift(); done++; show();
+    };
+    document.getElementById('again').onclick = () => {
+      queue.push(queue.shift()); show();
+    };
+  }
+  function finish() {
+    app.innerHTML = header('Карточки', () => topic(t)) + `
+      <div class="center">
+        <div class="result">🎉</div>
+        <h2>Отлично! Все карточки пройдены.</h2>
+        <p class="muted">Теперь проверьте себя в тесте.</p>
+        <div class="row"><button class="btn secondary" id="list">К теме</button><button class="btn" id="quiz">Пройти тест</button></div>
+      </div>`;
+    bindBack(() => topic(t));
+    document.getElementById('list').onclick = () => topic(t);
+    document.getElementById('quiz').onclick = () => quiz(t);
+  }
+  show();
+}
+
+// ---------- Тест ----------
+function quiz(t) {
+  const qs = shuffle(t.words.map((_, i) => i)).slice(0, 10).map(i => ({ i, toRu: Math.random() < 0.5 }));
+  let n = 0, score = 0;
+  function show() {
+    if (n >= qs.length) return finish();
+    const { i, toRu } = qs[n], w = t.words[i];
+    const others = shuffle(t.words.map((_, j) => j).filter(j => j !== i)).slice(0, 3);
+    const opts = shuffle([i, ...others]);
+    const label = j => toRu ? esc(t.words[j][1]) : colored(t.words[j][0]);
+    app.innerHTML = header(`Тест · ${n + 1} из ${qs.length}`, () => topic(t)) + `
+      <div class="progress"><div style="width:${n / qs.length * 100}%"></div></div>
+      <div class="card" style="cursor:default;min-height:160px">
+        <div class="hint">${toRu ? 'Как это переводится?' : 'Как это сказать по-немецки?'}</div>
+        <div class="big">${toRu ? colored(w[0]) : esc(w[1])}</div>
+      </div>
+      <div class="options">${opts.map(j => `<button class="opt" data-j="${j}">${label(j)}</button>`).join('')}</div>
+      <div class="row" id="next-row" hidden><button class="btn" id="next">Дальше →</button></div>`;
+    bindBack(() => topic(t));
+    if (toRu) speak(w[0]);
+    app.querySelectorAll('.opt').forEach(b => b.onclick = () => {
+      const j = +b.dataset.j;
+      app.querySelectorAll('.opt').forEach(o => {
+        o.disabled = true;
+        if (+o.dataset.j === i) o.classList.add('right');
+      });
+      if (j === i) score++; else b.classList.add('wrong');
+      speak(w[0]);
+      document.getElementById('next-row').hidden = false;
+      document.getElementById('next').onclick = () => { n++; show(); };
+    });
+  }
+  function finish() {
+    const pct = Math.round(score / qs.length * 100);
+    if (progress.best[t.id] == null || pct > progress.best[t.id]) { progress.best[t.id] = pct; save(); }
+    const emoji = pct === 100 ? '🏆' : pct >= 70 ? '😊' : '💪';
+    const msg = pct === 100 ? 'Идеально!' : pct >= 70 ? 'Хороший результат!' : 'Повторите карточки и попробуйте ещё раз.';
+    app.innerHTML = header('Результат', () => topic(t)) + `
+      <div class="center">
+        <div class="result">${emoji}</div>
+        <h2>${score} из ${qs.length} правильно</h2>
+        <p class="muted">${msg}</p>
+        <div class="row"><button class="btn secondary" id="list">К теме</button><button class="btn" id="again">Ещё раз</button></div>
+      </div>`;
+    bindBack(() => topic(t));
+    document.getElementById('list').onclick = () => topic(t);
+    document.getElementById('again').onclick = () => quiz(t);
+  }
+  show();
+}
+
+home();
+</script>
+</body>
+</html>
