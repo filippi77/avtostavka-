@@ -79,7 +79,7 @@ def card_text(cfg: Config, game: int, counts: dict[str, int], closed: bool, tour
 
 
 def card_keyboard(game: int, tournament_on: bool, bot_username: str | None, duels_on: bool = False,
-                  odds: tuple[float, float] = (2.4, 7.8)) -> InlineKeyboardMarkup:
+                  odds: tuple[float, float] = (2.5, 7.8)) -> InlineKeyboardMarkup:
     rows = [
         [InlineKeyboardButton(text=suit_label(s), callback_data=f"b:{game}:suit:{s}") for s in SUITS],
         *[[InlineKeyboardButton(text=f"💰 {x}", callback_data=f"st:{x}") for x in row] for row in STAKE_ROWS],

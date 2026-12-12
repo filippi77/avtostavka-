@@ -115,3 +115,19 @@ def test_command_menus_are_valid():
                     assert 1 <= len(text) <= 256
 
     asyncio.run(go())
+
+
+def test_quick_bet_with_amount_and_deal_and_stake(tmp_path):
+    async def body(db):
+        await db.mark_game_seen(207, fresh_after=0)
+        session = Session()
+        await feed(CFG, db, session, "/hearts 200")
+        assert (await db.get_user(7))["balance"] == 300
+        await feed(CFG, db, session, "/deal")  # сумма по умолчанию 50
+        assert (await db.get_user(7))["balance"] == 250
+        await feed(CFG, db, session, "/stake 100")
+        assert (await db.get_user(7))["pref_stake"] == 100
+        posted = [c[2] for c in session.calls if c[0] == "SendMessage"]
+        assert any("200" in p and "♥" in p for p in posted) and any("раздача" in p for p in posted)
+
+    run_with_db(tmp_path, body)

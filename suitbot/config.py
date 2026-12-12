@@ -64,7 +64,7 @@ class Config:
     payout_player: float = float(os.getenv("PAYOUT_PLAYER", "1.95"))
     payout_banker: float = float(os.getenv("PAYOUT_BANKER", "1.95"))
     payout_tie: float = float(os.getenv("PAYOUT_TIE", "8"))
-    payout_deal: float = float(os.getenv("PAYOUT_DEAL", "2.4"))  # «Раздача»: у обоих по 2 карты, игра стоп
+    payout_deal: float = float(os.getenv("PAYOUT_DEAL", "2.5"))  # «Раздача»: у обоих по 2 карты, игра стоп
     payout_total_cards: float = float(os.getenv("PAYOUT_TOTAL_CARDS", "7.8"))  # «Тотал карт 2/3»
 
     # Карточки игр с кнопками: как часто публиковать (каждую N-ю игру, 0 — выключено;

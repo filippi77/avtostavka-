@@ -15,7 +15,7 @@ from html import escape
 
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatType
-from aiogram.filters import Command
+from aiogram.filters import Command, CommandObject
 from aiogram.types import BotCommand, BotCommandScopeAllGroupChats, BotCommandScopeAllPrivateChats, Message
 
 from . import activity, betting, cards
@@ -32,6 +32,7 @@ REPLY_TTL = 8  # секунд живёт ответ в чате, если в л�
 BACCARAT = {
     "spades": ("suit", "♠"), "clubs": ("suit", "♣"), "hearts": ("suit", "♥"), "diamonds": ("suit", "♦"),
     "player": ("side", "P"), "banker": ("side", "B"), "tie": ("side", "T"),
+    "deal": ("cards", "22"),  # раздача: у игрока и банкира по 2 карты
 }
 PENALTY = {"p1": ("win", "1"), "p2": ("win", "2"), "over": ("total", "O"), "under": ("total", "U")}
 
@@ -43,7 +44,7 @@ def quick_bets(cfg: Config) -> dict[str, tuple[str, str]]:
 async def set_commands(cfg: Config, bot: Bot) -> None:
     """Меню «/»: в группах — быстрые ставки, в личке — кабинет. Вызывается при запуске и смене языка."""
     group = [BotCommand(command=name, description=t(f"cmd_{name}")) for name in quick_bets(cfg)]
-    group += [BotCommand(command="duel", description=t("cmd_duel")), BotCommand(command="top", description=t("cmd_top"))]
+    group += [BotCommand(command="stake", description=t("cmd_stake")), BotCommand(command="duel", description=t("cmd_duel")), BotCommand(command="top", description=t("cmd_top"))]
     private = [BotCommand(command=name, description=t(f"cmd_{name}"))
                for name in ("start", "balance", "shop", "bonus", "spin", "tournament", "active", "help")]
     try:
@@ -92,6 +93,9 @@ def build_router(cfg: Config, db: DB, ensure_user, subs: SubscriptionChecker) ->
         name = message.text.split()[0].lstrip("/").split("@")[0].lower()
         kind, pick = quick_bets(cfg)[name]
         user = await ensure_user(message.from_user)
+        # «/hearts 500» — ставка на эту сумму; без числа берётся сумма с кнопок или из /stake.
+        words = (message.text or "").split()[1:]
+        amount = int(words[0]) if words and words[0].isdigit() else user["pref_stake"]
 
         game = await next_game(cfg, db)
         placed = None  # строка для чата, если ставка принята
@@ -104,12 +108,12 @@ def build_router(cfg: Config, db: DB, ensure_user, subs: SubscriptionChecker) ->
                 and await db.active_tournament() is not None
             try:
                 text = await betting.place(cfg, db, user["id"], message.chat.id, game, kind, pick,
-                                           user["pref_stake"], tournament_bet)
+                                           amount, tournament_bet)
                 shown = pick
                 info = None
                 if kind in ("win", "total"):  # у пенальти выбор «ТБ» дополняется линией из поста
                     shown, _, info = await betting.penalty_coef(cfg, db, game, kind, pick)
-                placed = bet_line(user, game, kind, shown, user["pref_stake"], tournament_bet, info)
+                placed = bet_line(user, game, kind, shown, amount, tournament_bet, info)
                 await activity.add(cfg, db, user["id"], activity.POINTS_BET)
                 await cards.refresh(cfg, db, bot, game, message.chat.id)
             except betting.BetError as e:
@@ -132,5 +136,24 @@ def build_router(cfg: Config, db: DB, ensure_user, subs: SubscriptionChecker) ->
             # Личку с ботом игрок ещё не открывал — коротко отвечаем в чате и убираем ответ.
             reply = await bot.send_message(message.chat.id, f"{escape(message.from_user.first_name)}: {text}")
             asyncio.create_task(_delete_later(reply, REPLY_TTL))
+
+    @router.message(Command("stake"), F.from_user, ~F.sender_chat)
+    async def on_stake_cmd(message: Message, command: CommandObject) -> None:
+        """/stake 500 — запомнить сумму для быстрых команд и кнопок."""
+        user = await ensure_user(message.from_user)
+        arg = (command.args or "").strip()
+        if not arg.isdigit() or not cfg.min_bet <= int(arg) <= cfg.vip_max_bet:
+            text = t("stake_usage", min=cfg.min_bet, max=cfg.max_bet, cur=user["pref_stake"])
+        else:
+            await db.set_pref(user["id"], stake=int(arg))
+            text = t("stake_set", stake=int(arg))
+        if message.chat.type != ChatType.PRIVATE:
+            try:
+                await message.delete()
+            except Exception:
+                pass
+        reply = await message.bot.send_message(message.chat.id, f"{escape(message.from_user.first_name)}: {text}")
+        if message.chat.type != ChatType.PRIVATE:
+            schedule_delete(reply, REPLY_TTL)
 
     return router
