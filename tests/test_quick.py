@@ -139,10 +139,12 @@ def test_keyboard_button_places_bet_and_stake(tmp_path):
         session = Session()
         await feed(CFG, db, session, "💰 200")
         assert (await db.get_user(7))["pref_stake"] == 200
-        await feed(CFG, db, session, "♥️ Черви")
+        await feed(CFG, db, session, "♥️\u2060")
         assert (await db.get_user(7))["balance"] == 300
         kb = quick.reply_keyboard(CFG)
         assert [b.text for b in kb.keyboard[1]] == ["💰 100", "💰 200", "💰 500", "💰 1000"]
-        assert "♥️ Черви" in [b.text for b in kb.keyboard[0]]
+        assert [b.text for b in kb.keyboard[0]] == ["♠️\u2060", "♣️\u2060", "♥️\u2060", "♦️\u2060"]
+        await feed(CFG, db, session, "♥️")  # обычный смайл в разговоре ставкой не считается
+        assert (await db.get_user(7))["balance"] == 300
 
     run_with_db(tmp_path, body)

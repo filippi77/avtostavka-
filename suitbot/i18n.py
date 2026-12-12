@@ -488,7 +488,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "cmd_banker": ("Победа банкира — ставка на ближайшую игру", "Bankir g'alabasi — eng yaqin o'yinga stavka"),
     "cmd_tie": ("Ничья — ставка на ближайшую игру", "Durrang — eng yaqin o'yinga stavka"),
     "stake_usage": ("Сумма ставки: /stake 500 (от {min} до {max}). Сейчас: {cur}.", "Stavka summasi: /stake 500 ({min}–{max}). Hozir: {cur}."),
-    "keys_shown": ("⌨️ Быстрые кнопки ставок внизу. Свернуть — значок в поле ввода.", "⌨️ Tezkor tugmalar pastda. Yig'ish — kiritish maydonidagi belgi."),
+    "keys_shown": ("⌨️ Быстрые кнопки ставок внизу. Свернуть — значок клавиатуры в поле ввода.", "⌨️ Tezkor tugmalar pastda. Yig'ish — kiritish maydonidagi klaviatura belgisi."),
     "keys_hidden": ("Кнопки убраны.", "Tugmalar olib tashlandi."),
     "keys_placeholder": ("Быстрая ставка…", "Tezkor stavka…"),
     "cmd_deal": ("Раздача — у обоих по 2 карты (×2.5)", "Taqsimot — ikkalasida 2 tadan karta (×2.5)"),

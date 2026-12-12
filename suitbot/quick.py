@@ -26,6 +26,7 @@ from .access import SubscriptionChecker
 from .config import Config
 from .db import DB
 from .i18n import t
+from .parser import SUITS, suit_emoji
 
 log = logging.getLogger(__name__)
 
@@ -84,24 +85,27 @@ def schedule_delete(message: Message, delay: int) -> None:
 KEY_STAKES = (100, 200, 500, 1000)
 
 
+MARK = "\u2060"  # невидимый знак: обычное «♥️» в чате не станет ставкой
+
+
 def key_labels(cfg: Config) -> dict[str, tuple]:
     """Подписи кнопок клавиатуры → что делать: (тип, выбор) для ставки или ("stake", сумма)."""
     labels = {f"💰 {x}": ("stake", x) for x in KEY_STAKES}
-    for _, (kind, pick) in quick_bets(cfg).items():
-        labels[key_text(kind, pick)] = (kind, pick)
+    for name, (kind, pick) in quick_bets(cfg).items():
+        if kind == "suit":
+            labels[key_text(pick)] = (kind, pick)
     return labels
 
 
-def key_text(kind: str, pick: str) -> str:
-    return "🃏 " + t("pick_deal").capitalize() if kind == "cards" else betting.describe_pick(kind, pick)
+def key_text(suit: str) -> str:
+    return suit_emoji(suit) + MARK
 
 
 def reply_keyboard(cfg: Config) -> ReplyKeyboardMarkup:
-    """Минимум: ряд ставок и ряд сумм. Игрок может свернуть её значком в поле ввода."""
-    bets = [KeyboardButton(text=key_text(kind, pick)) for name, (kind, pick) in quick_bets(cfg).items()
-            if name not in ("player", "banker", "tie")]
+    """Минимум: четыре масти и ряд сумм. Игрок может свернуть её значком клавиатуры в поле ввода."""
+    suits = [KeyboardButton(text=key_text(s)) for s in SUITS]
     stakes = [KeyboardButton(text=f"💰 {x}") for x in KEY_STAKES]
-    return ReplyKeyboardMarkup(keyboard=[bets, stakes], resize_keyboard=True, is_persistent=True,
+    return ReplyKeyboardMarkup(keyboard=[suits, stakes], resize_keyboard=True, is_persistent=True,
                                input_field_placeholder=t("keys_placeholder"))
 
 
