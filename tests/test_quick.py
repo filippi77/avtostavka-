@@ -24,7 +24,7 @@ class Session(BaseSession):
     async def make_request(self, bot, method, timeout=None):
         name = type(method).__name__
         if name == "GetMe":
-            return User(id=1, is_bot=True, first_name="b", username="b")
+            return User(id=1, is_bot=True, first_name="b", username="b", active_usernames=[])  # как getMe в новых aiogram
         if name == "SendMessage" and method.chat_id > 0 and not self.dm_open:
             raise RuntimeError("bot can't initiate conversation")
         self.calls.append((name, getattr(method, "chat_id", None), getattr(method, "text", None)))
@@ -63,8 +63,10 @@ def test_quick_bet_deletes_command_and_answers_in_dm(tmp_path):
         session = Session()
         await feed(CFG, db, session, "/hearts@b")
         assert ("DeleteMessage", -100, None) in session.calls
-        dm = [c for c in session.calls if c[0] == "SendMessage"]
-        assert dm == [("SendMessage", 7, dm[0][2])] and "#N208" in dm[0][2] and "♥" in dm[0][2]
+        posted = [c for c in session.calls if c[0] == "SendMessage"]
+        # ставка показывается в чате: № игры, игрок, масть, сумма
+        assert len(posted) == 1 and posted[0][1] == -100
+        assert "#N208" in posted[0][2] and "Руслан" in posted[0][2] and "♥" in posted[0][2] and "50" in posted[0][2]
         assert (await db.get_user(7))["balance"] == 450  # ставка 50 по умолчанию
 
     run_with_db(tmp_path, body)

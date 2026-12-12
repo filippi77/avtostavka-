@@ -77,6 +77,12 @@ def schedule_delete(message: Message, delay: int) -> None:
     task.add_done_callback(_pending.discard)
 
 
+def bet_line(user, game: int, kind: str, pick: str, amount: int, tournament_bet: bool, info: dict | None = None) -> str:
+    """«#N657 · Yurii · ♥ Черви · 💰 100» — подтверждение ставки в чате."""
+    cup = "🏆 " if tournament_bet else "💰 "
+    return f"<b>#N{game}</b> · {escape(user['name'])} · {betting.describe_pick(kind, pick, info)} · {cup}{amount}"
+
+
 def build_router(cfg: Config, db: DB, ensure_user, subs: SubscriptionChecker) -> Router:
     router = Router()
 
@@ -88,6 +94,7 @@ def build_router(cfg: Config, db: DB, ensure_user, subs: SubscriptionChecker) ->
         user = await ensure_user(message.from_user)
 
         game = await next_game(cfg, db)
+        placed = None  # строка для чата, если ставка принята
         if not await subs.is_subscribed(bot, user["id"]):
             text = subs.alert()
         elif game is None:
@@ -98,6 +105,11 @@ def build_router(cfg: Config, db: DB, ensure_user, subs: SubscriptionChecker) ->
             try:
                 text = await betting.place(cfg, db, user["id"], message.chat.id, game, kind, pick,
                                            user["pref_stake"], tournament_bet)
+                shown = pick
+                info = None
+                if kind in ("win", "total"):  # у пенальти выбор «ТБ» дополняется линией из поста
+                    shown, _, info = await betting.penalty_coef(cfg, db, game, kind, pick)
+                placed = bet_line(user, game, kind, shown, user["pref_stake"], tournament_bet, info)
                 await activity.add(cfg, db, user["id"], activity.POINTS_BET)
                 await cards.refresh(cfg, db, bot, game, message.chat.id)
             except betting.BetError as e:
@@ -107,6 +119,13 @@ def build_router(cfg: Config, db: DB, ensure_user, subs: SubscriptionChecker) ->
             await message.delete()  # команду из чата убираем, чтобы не мешала
         except Exception:
             pass
+        if placed:
+            # Коротко показываем в чате, кто на что поставил: № игры, масть или исход, сумма.
+            try:
+                await bot.send_message(message.chat.id, placed)
+                return
+            except Exception:
+                log.exception("failed to post bet line to %s", message.chat.id)
         try:
             await bot.send_message(user["id"], text)
         except Exception:
