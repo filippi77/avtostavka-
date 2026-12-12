@@ -73,6 +73,6 @@ def test_lottery_command_posts_result_in_chat(tmp_path):
         posted = [c for c in session.calls if c[0] == "SendMessage"]
         assert len(posted) == 1 and posted[0][1] == -100 and "Руслан" in posted[0][2] and "билетов 1/20" in posted[0][2]
         assert ("DeleteMessage", -100, None) in session.calls
-        assert (await db.get_user(7))["balance"] != 500  # билет куплен
+        assert (await db.lottery_stats())["tickets"] == 1  # билет куплен
 
     run_with_db(tmp_path, body)
