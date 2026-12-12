@@ -21,7 +21,7 @@ from aiogram.types import (
     User,
 )
 
-from . import activity, admin, betting, cards, duels, i18n, penalty, quick, rating, shop
+from . import activity, admin, betting, cards, duels, i18n, lottery, penalty, quick, rating, shop
 from . import tournament as tour
 from .access import SubscriptionChecker
 from .betting import describe_pick
@@ -565,6 +565,9 @@ async def main() -> None:
     dp.include_router(quick.build_router(
         cfg, db, lambda user: db.ensure_user(user.id, display_name(user), cfg.start_balance, user.username), subs
     ))
+    dp.include_router(lottery.build_router(
+        cfg, db, lambda user: db.ensure_user(user.id, display_name(user), cfg.start_balance, user.username), subs
+    ))
     dp.include_router(shop.build_router(
         cfg, db, lambda user: db.ensure_user(user.id, display_name(user), cfg.start_balance, user.username)
     ))
@@ -579,6 +582,7 @@ async def main() -> None:
         asyncio.create_task(refund_loop(cfg, db)),
         asyncio.create_task(cards.window_loop(cfg, db, bot)),
         asyncio.create_task(duels.loop(cfg, db, bot)),
+        asyncio.create_task(lottery.loop(cfg, db, bot)),
     ]
     if cfg.game == "penalty":
         tasks.append(asyncio.create_task(penalty_close_loop(cfg, db, bot)))

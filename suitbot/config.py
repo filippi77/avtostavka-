@@ -137,6 +137,17 @@ class Config:
     drop_minutes: int = int(os.getenv("DROP_MINUTES", "10"))
     drop_stars_prize: str = os.getenv("DROP_STARS_PRIZE", "50 ⭐")
 
+    # Лотерея: билет за фишки с мгновенным розыгрышем приза и участием в главном розыгрыше дня.
+    # Призы — «сумма:вес» (сумма весов — 10000; остаток — без приза). Возврат игрокам ≈ 85%.
+    lottery_enabled: bool = os.getenv("LOTTERY_ENABLED", "1") == "1"
+    lottery_price: int = int(os.getenv("LOTTERY_PRICE", "100"))
+    lottery_prizes: tuple[tuple[int, int], ...] = tuple(
+        (int(a), int(b)) for a, b in (x.split(":") for x in os.getenv(
+            "LOTTERY_PRIZES", "10000:8,1000:100,500:300,200:600,100:2000,50:4000").split(","))
+    )
+    lottery_daily_limit: int = int(os.getenv("LOTTERY_DAILY_LIMIT", "20"))
+    lottery_jackpot: int = int(os.getenv("LOTTERY_JACKPOT", "100000"))
+    lottery_draw_hour: int = int(os.getenv("LOTTERY_DRAW_HOUR", "22"))  # час по TOURNAMENT_TZ
     # Магазин за фишки (в личке с ботом).
     shop_enabled: bool = os.getenv("SHOP_ENABLED", "1") == "1"
     shop_badges: tuple[str, ...] = tuple(os.getenv("SHOP_BADGES", "💎,🐉,🦁,⚡️,🔥,🍀,🎩,🦅").split(","))

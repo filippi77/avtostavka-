@@ -151,6 +151,23 @@ CREATE TABLE IF NOT EXISTS purchases (
     price       INTEGER NOT NULL,
     created_at  INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS lottery_tickets (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL,
+    day         TEXT NOT NULL,      -- розыгрыш дня, в котором участвует билет
+    price       INTEGER NOT NULL,
+    prize       INTEGER NOT NULL,   -- мгновенный приз
+    created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS lottery_day ON lottery_tickets(day);
+CREATE TABLE IF NOT EXISTS lottery_draws (
+    day         TEXT PRIMARY KEY,
+    winner_id   INTEGER,
+    prize       INTEGER NOT NULL,
+    tickets     INTEGER NOT NULL,
+    players     INTEGER NOT NULL,
+    drawn_at    INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS state (
     key         TEXT PRIMARY KEY,
     value       TEXT NOT NULL
@@ -835,6 +852,57 @@ class DB:
     async def open_drops_older_than(self, ts: int) -> list[aiosqlite.Row]:
         cur = await self.conn.execute("SELECT * FROM drops WHERE closed = 0 AND created_at < ?", (ts,))
         return await cur.fetchall()
+
+    # --- лотерея ------------------------------------------------------------
+
+    async def buy_lottery_ticket(self, user_id: int, price: int, prize: int, day: str, limit: int) -> tuple[str, int]:
+        """Покупка билета: списывает цену, сразу начисляет мгновенный приз и записывает билет
+        в розыгрыш дня. Возвращает ("ok" | "limit" | "funds", билетов за этот розыгрыш)."""
+        cur = await self.conn.execute(
+            "SELECT COUNT(*) AS n FROM lottery_tickets WHERE user_id = ? AND day = ?", (user_id, day))
+        count = (await cur.fetchone())["n"]
+        if count >= limit:
+            return "limit", count
+        cur = await self.conn.execute(
+            "UPDATE users SET balance = balance - ? + ? WHERE id = ? AND balance >= ?", (price, prize, user_id, price))
+        if not cur.rowcount:
+            return "funds", count
+        await self.conn.execute(
+            "INSERT INTO lottery_tickets(user_id, day, price, prize, created_at) VALUES (?, ?, ?, ?, ?)",
+            (user_id, day, price, prize, int(time.time())))
+        await self.conn.commit()
+        return "ok", count + 1
+
+    async def lottery_draw(self, day: str, jackpot: int, rnd=None) -> dict | None:
+        """Главный розыгрыш дня: один победитель, шанс пропорционален числу билетов.
+        None — этот день уже разыгран. Без билетов приз не выдаётся."""
+        import random
+        rnd = rnd or random.SystemRandom()
+        cur = await self.conn.execute("SELECT 1 FROM lottery_draws WHERE day = ?", (day,))
+        if await cur.fetchone():
+            return None
+        cur = await self.conn.execute("SELECT user_id FROM lottery_tickets WHERE day = ?", (day,))
+        owners = [r["user_id"] for r in await cur.fetchall()]
+        winner = rnd.choice(owners) if owners else None
+        name = None
+        if winner is not None:
+            await self.conn.execute("UPDATE users SET balance = balance + ? WHERE id = ?", (jackpot, winner))
+            name = (await self.get_user(winner))["name"]
+        await self.conn.execute(
+            "INSERT INTO lottery_draws(day, winner_id, prize, tickets, players, drawn_at) VALUES (?, ?, ?, ?, ?, ?)",
+            (day, winner, jackpot if winner is not None else 0, len(owners), len(set(owners)), int(time.time())))
+        await self.conn.commit()
+        return {"winner": winner, "name": name, "tickets": len(owners), "players": len(set(owners)),
+                "prize": jackpot if winner is not None else 0}
+
+    async def lottery_stats(self, since: int = 0) -> dict:
+        cur = await self.conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(price), 0) AS spent, COALESCE(SUM(prize), 0) AS paid "
+            "FROM lottery_tickets WHERE created_at >= ?", (since,))
+        row = await cur.fetchone()
+        cur = await self.conn.execute(
+            "SELECT COALESCE(SUM(prize), 0) AS s FROM lottery_draws WHERE drawn_at >= ?", (since,))
+        return {"tickets": row["n"], "spent": row["spent"], "instant": row["paid"], "jackpots": (await cur.fetchone())["s"]}
 
     # --- магазин ------------------------------------------------------------
 

@@ -48,9 +48,9 @@ def quick_bets(cfg: Config) -> dict[str, tuple[str, str]]:
 async def set_commands(cfg: Config, bot: Bot) -> None:
     """Меню «/»: в группах — быстрые ставки, в личке — кабинет. Вызывается при запуске и смене языка."""
     group = [BotCommand(command=name, description=t(f"cmd_{name}")) for name in quick_bets(cfg)]
-    group += [BotCommand(command="stake", description=t("cmd_stake")), BotCommand(command="duel", description=t("cmd_duel")), BotCommand(command="top", description=t("cmd_top"))]
+    group += [BotCommand(command="stake", description=t("cmd_stake")), BotCommand(command="lottery", description=t("cmd_lottery")), BotCommand(command="duel", description=t("cmd_duel")), BotCommand(command="top", description=t("cmd_top"))]
     private = [BotCommand(command=name, description=t(f"cmd_{name}"))
-               for name in ("start", "balance", "shop", "bonus", "spin", "tournament", "active", "help")]
+               for name in ("start", "balance", "shop", "bonus", "spin", "lottery", "tournament", "active", "help")]
     try:
         await bot.set_my_commands(group, scope=BotCommandScopeAllGroupChats())
         await bot.set_my_commands(private, scope=BotCommandScopeAllPrivateChats())
