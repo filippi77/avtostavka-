@@ -16,7 +16,10 @@ from html import escape
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatType
 from aiogram.filters import Command, CommandObject
-from aiogram.types import BotCommand, BotCommandScopeAllGroupChats, BotCommandScopeAllPrivateChats, Message
+from aiogram.types import (
+    BotCommand, BotCommandScopeAllGroupChats, BotCommandScopeAllPrivateChats, KeyboardButton, Message,
+    ReplyKeyboardMarkup, ReplyKeyboardRemove,
+)
 
 from . import activity, betting, cards
 from .access import SubscriptionChecker
@@ -78,6 +81,38 @@ def schedule_delete(message: Message, delay: int) -> None:
     task.add_done_callback(_pending.discard)
 
 
+KEY_STAKES = (100, 200, 500, 1000)
+
+
+def key_labels(cfg: Config) -> dict[str, tuple]:
+    """Подписи кнопок клавиатуры → что делать: (тип, выбор) для ставки или ("stake", сумма)."""
+    labels = {f"💰 {x}": ("stake", x) for x in KEY_STAKES}
+    for _, (kind, pick) in quick_bets(cfg).items():
+        labels[key_text(kind, pick)] = (kind, pick)
+    return labels
+
+
+def key_text(kind: str, pick: str) -> str:
+    return "🃏 " + t("pick_deal").capitalize() if kind == "cards" else betting.describe_pick(kind, pick)
+
+
+def reply_keyboard(cfg: Config) -> ReplyKeyboardMarkup:
+    """Минимум: ряд ставок и ряд сумм. Игрок может свернуть её значком в поле ввода."""
+    bets = [KeyboardButton(text=key_text(kind, pick)) for name, (kind, pick) in quick_bets(cfg).items()
+            if name not in ("player", "banker", "tie")]
+    stakes = [KeyboardButton(text=f"💰 {x}") for x in KEY_STAKES]
+    return ReplyKeyboardMarkup(keyboard=[bets, stakes], resize_keyboard=True, is_persistent=True,
+                               input_field_placeholder=t("keys_placeholder"))
+
+
+async def show_keyboard(cfg: Config, bot: Bot, chat_id: int) -> None:
+    await bot.send_message(chat_id, t("keys_shown"), reply_markup=reply_keyboard(cfg))
+
+
+async def hide_keyboard(bot: Bot, chat_id: int) -> None:
+    await bot.send_message(chat_id, t("keys_hidden"), reply_markup=ReplyKeyboardRemove())
+
+
 def bet_line(user, game: int, kind: str, pick: str, amount: int, tournament_bet: bool, info: dict | None = None) -> str:
     """«#N657 · Yurii · ♥ Черви · 💰 100» — подтверждение ставки в чате."""
     cup = "🏆 " if tournament_bet else "💰 "
@@ -92,10 +127,13 @@ def build_router(cfg: Config, db: DB, ensure_user, subs: SubscriptionChecker) ->
     async def on_quick_bet(message: Message, bot: Bot) -> None:
         name = message.text.split()[0].lstrip("/").split("@")[0].lower()
         kind, pick = quick_bets(cfg)[name]
-        user = await ensure_user(message.from_user)
         # «/hearts 500» — ставка на эту сумму; без числа берётся сумма с кнопок или из /stake.
         words = (message.text or "").split()[1:]
-        amount = int(words[0]) if words and words[0].isdigit() else user["pref_stake"]
+        await quick_bet(message, bot, kind, pick, int(words[0]) if words and words[0].isdigit() else None)
+
+    async def quick_bet(message: Message, bot: Bot, kind: str, pick: str, amount: int | None) -> None:
+        user = await ensure_user(message.from_user)
+        amount = amount or user["pref_stake"]
 
         game = await next_game(cfg, db)
         placed = None  # строка для чата, если ставка принята
@@ -155,5 +193,32 @@ def build_router(cfg: Config, db: DB, ensure_user, subs: SubscriptionChecker) ->
         reply = await message.bot.send_message(message.chat.id, f"{escape(message.from_user.first_name)}: {text}")
         if message.chat.type != ChatType.PRIVATE:
             schedule_delete(reply, REPLY_TTL)
+
+    in_group = F.chat.type.in_({ChatType.GROUP, ChatType.SUPERGROUP})
+
+    @router.message(in_group, F.from_user, ~F.sender_chat, F.text.func(lambda x: x in key_labels(cfg)))
+    async def on_key(message: Message, bot: Bot) -> None:
+        """Нажатие кнопки клавиатуры под полем ввода — то же, что команда."""
+        action = key_labels(cfg)[message.text]
+        if action[0] == "stake":
+            user = await ensure_user(message.from_user)
+            await db.set_pref(user["id"], stake=action[1])
+            try:
+                await message.delete()
+            except Exception:
+                pass
+            reply = await bot.send_message(message.chat.id, f"{escape(message.from_user.first_name)}: "
+                                           + t("stake_set", stake=action[1]))
+            schedule_delete(reply, REPLY_TTL)
+            return
+        await quick_bet(message, bot, action[0], action[1], None)
+
+    @router.message(Command("keys"), in_group, F.from_user.id.in_(cfg.admins))
+    async def on_keys(message: Message, bot: Bot) -> None:
+        await show_keyboard(cfg, bot, message.chat.id)
+
+    @router.message(Command("nokeys"), in_group, F.from_user.id.in_(cfg.admins))
+    async def on_nokeys(message: Message, bot: Bot) -> None:
+        await hide_keyboard(bot, message.chat.id)
 
     return router

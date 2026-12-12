@@ -138,6 +138,8 @@ async def panel(cfg: Config, db: DB, bot: Bot) -> tuple[str, InlineKeyboardMarku
                 InlineKeyboardButton(text=("✅ " if reserve == r else "") + f"запас {r} с", callback_data=f"adm:res:{r}")
                 for r in RESERVE_OPTIONS
             ])
+    rows.append([InlineKeyboardButton(text="⌨️ Показать кнопки в чате", callback_data="adm:keys:1"),
+                 InlineKeyboardButton(text="✖️ Убрать", callback_data="adm:keys:0")])
     rows.append([InlineKeyboardButton(text="💼 Банк букмекера", callback_data="adm:bank")])
     rows.append([InlineKeyboardButton(text="🎁 Выдать всем фишки", callback_data="adm:gift")])
     rows.append([InlineKeyboardButton(text=f"♻️ Сбросить балансы ({cfg.reset_amount} всем)", callback_data="adm:reset")])
@@ -409,6 +411,16 @@ def build_router(cfg: Config, db: DB) -> Router:
         elif action == "cards":
             await db.set_state("card_every", parts[2])
             note = f"Карточки: {cards.frequency_label(int(parts[2]))}"
+        elif action == "keys":
+            main_chat = await db.get_state("main_chat")
+            if not main_chat:
+                note = "Сначала напишите /setchat в нужной группе."
+            elif parts[2] == "1":
+                await quick.show_keyboard(cfg, bot, int(main_chat))
+                note = "Кнопки показаны в чате."
+            else:
+                await quick.hide_keyboard(bot, int(main_chat))
+                note = "Кнопки убраны у всех в чате."
         elif action == "invite":
             main_chat = await db.get_state("main_chat")
             if not main_chat:

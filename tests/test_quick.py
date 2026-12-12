@@ -131,3 +131,18 @@ def test_quick_bet_with_amount_and_deal_and_stake(tmp_path):
         assert any("200" in p and "♥" in p for p in posted) and any("раздача" in p for p in posted)
 
     run_with_db(tmp_path, body)
+
+
+def test_keyboard_button_places_bet_and_stake(tmp_path):
+    async def body(db):
+        await db.mark_game_seen(207, fresh_after=0)
+        session = Session()
+        await feed(CFG, db, session, "💰 200")
+        assert (await db.get_user(7))["pref_stake"] == 200
+        await feed(CFG, db, session, "♥️ Черви")
+        assert (await db.get_user(7))["balance"] == 300
+        kb = quick.reply_keyboard(CFG)
+        assert [b.text for b in kb.keyboard[1]] == ["💰 100", "💰 200", "💰 500", "💰 1000"]
+        assert "♥️ Черви" in [b.text for b in kb.keyboard[0]]
+
+    run_with_db(tmp_path, body)
