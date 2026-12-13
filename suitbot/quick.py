@@ -117,10 +117,14 @@ async def hide_keyboard(bot: Bot, chat_id: int) -> None:
     await bot.send_message(chat_id, t("keys_hidden"), reply_markup=ReplyKeyboardRemove())
 
 
-def bet_line(user, game: int, kind: str, pick: str, amount: int, tournament_bet: bool, info: dict | None = None) -> str:
-    """«#N657 · Yurii · ♥ Черви · 💰 100» — подтверждение ставки в чате."""
+def bet_line(user, game: int, kind: str, pick: str, amount: int, tournament_bet: bool, info: dict | None = None,
+             left: int | None = None) -> str:
+    """«#N657 · Yurii · ♥ Черви · 💰 100 · 🏦 4 900» — подтверждение ставки в чате."""
     cup = "🏆 " if tournament_bet else "💰 "
-    return f"<b>#N{game}</b> · {escape(user['name'])} · {betting.describe_pick(kind, pick, info)} · {cup}{amount}"
+    line = f"<b>#N{game}</b> · {escape(user['name'])} · {betting.describe_pick(kind, pick, info)} · {cup}{amount}"
+    if left is not None:  # сколько осталось в банке игрока после ставки
+        line += f" · 🏦 {left:,}".replace(",", " ")
+    return line
 
 
 def build_router(cfg: Config, db: DB, ensure_user, subs: SubscriptionChecker) -> Router:
@@ -155,7 +159,11 @@ def build_router(cfg: Config, db: DB, ensure_user, subs: SubscriptionChecker) ->
                 info = None
                 if kind in ("win", "total"):  # у пенальти выбор «ТБ» дополняется линией из поста
                     shown, _, info = await betting.penalty_coef(cfg, db, game, kind, pick)
-                placed = bet_line(user, game, kind, shown, amount, tournament_bet, info)
+                if tournament_bet:
+                    left = (await db.get_entry((await db.active_tournament())["id"], user["id"]))["balance"]
+                else:
+                    left = (await db.get_user(user["id"]))["balance"]
+                placed = bet_line(user, game, kind, shown, amount, tournament_bet, info, left)
                 await activity.add(cfg, db, user["id"], activity.POINTS_BET)
                 await cards.refresh(cfg, db, bot, game, message.chat.id)
             except betting.BetError as e:

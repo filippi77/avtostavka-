@@ -66,7 +66,7 @@ def test_quick_bet_deletes_command_and_answers_in_dm(tmp_path):
         posted = [c for c in session.calls if c[0] == "SendMessage"]
         # ставка показывается в чате: № игры, игрок, масть, сумма
         assert len(posted) == 1 and posted[0][1] == -100
-        assert "#N208" in posted[0][2] and "Руслан" in posted[0][2] and "♥" in posted[0][2] and "50" in posted[0][2]
+        assert "#N208" in posted[0][2] and "Руслан" in posted[0][2] and "♥" in posted[0][2] and "50" in posted[0][2] and "🏦 450" in posted[0][2]
         assert (await db.get_user(7))["balance"] == 450  # ставка 50 по умолчанию
 
     run_with_db(tmp_path, body)
