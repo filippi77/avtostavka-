@@ -28,20 +28,23 @@ def test_ticket_instant_prize_limit_and_funds(tmp_path):
     run_with_db(tmp_path, body)
 
 
-def test_daily_draw_once_and_weighted(tmp_path):
+def test_daily_draw_three_places_distinct_players(tmp_path):
     async def body(db):
-        await db.ensure_user(1, "a", 1000)
-        await db.ensure_user(2, "b", 1000)
-        for _ in range(3):
-            await db.buy_lottery_ticket(1, 100, 0, "d1", 20)
-        await db.buy_lottery_ticket(2, 100, 0, "d1", 20)
-        before = (await db.get_user(1))["balance"], (await db.get_user(2))["balance"]
-        res = await db.lottery_draw("d1", 100_000)
-        assert res["tickets"] == 4 and res["players"] == 2 and res["winner"] in (1, 2)
-        assert (await db.get_user(res["winner"]))["balance"] == before[res["winner"] - 1] + 100_000
-        assert await db.lottery_draw("d1", 100_000) is None  # повторно не разыгрывается
-        empty = await db.lottery_draw("d2", 100_000)
-        assert empty["winner"] is None and empty["prize"] == 0
+        for uid in (1, 2, 3, 4):
+            await db.ensure_user(uid, f"u{uid}", 1000)
+        for uid, n in ((1, 5), (2, 3), (3, 1), (4, 1)):
+            for _ in range(n):
+                await db.buy_lottery_ticket(uid, 100, 0, "d1", 20)
+        res = await db.lottery_draw("d1", (50000, 30000, 20000), random.Random(2))
+        users = [w["user"] for w in res["winners"]]
+        assert len(users) == 3 and len(set(users)) == 3
+        assert [w["prize"] for w in res["winners"]] == [50000, 30000, 20000] and res["prize"] == 100000
+        assert await db.lottery_draw("d1", (50000,)) is None  # повторно не разыгрывается
+        few = await db.lottery_draw("d2", (50000, 30000))  # билетов нет
+        assert few["winners"] == [] and few["prize"] == 0
+        await db.buy_lottery_ticket(1, 100, 0, "d3", 20)
+        one = await db.lottery_draw("d3", (50000, 30000, 20000))
+        assert [w["place"] for w in one["winners"]] == [1]  # мест не больше, чем игроков
 
     run_with_db(tmp_path, body)
 

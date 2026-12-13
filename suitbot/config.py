@@ -147,7 +147,8 @@ class Config:
             "LOTTERY_PRIZES", "10000:8,1000:100,500:300,200:600,100:2000,50:4000").split(","))
     )
     lottery_daily_limit: int = int(os.getenv("LOTTERY_DAILY_LIMIT", "20"))
-    lottery_jackpot: int = int(os.getenv("LOTTERY_JACKPOT", "100000"))
+    # Главный розыгрыш дня: призы за 1, 2, 3 место (разные игроки; шанс — по числу билетов). Всего 100 000.
+    lottery_places: tuple[int, ...] = tuple(int(x) for x in os.getenv("LOTTERY_PLACES", "50000,30000,20000").split(","))
     lottery_draw_hour: int = int(os.getenv("LOTTERY_DRAW_HOUR", "22"))  # час по TOURNAMENT_TZ
     # Часовой тираж: номерные билеты, раз в час барабан выбирает один билет.
     # Выигрыш — банк (все билеты часа) минус комиссия + стартовая добавка. Билеты на этот час: HOUR_TICKET_LIMIT на игрока.

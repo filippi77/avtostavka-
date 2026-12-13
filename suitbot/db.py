@@ -160,6 +160,13 @@ CREATE TABLE IF NOT EXISTS lottery_tickets (
     created_at  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS lottery_day ON lottery_tickets(day);
+CREATE TABLE IF NOT EXISTS lottery_winners (
+    day         TEXT NOT NULL,
+    place       INTEGER NOT NULL,
+    user_id     INTEGER NOT NULL,
+    prize       INTEGER NOT NULL,
+    PRIMARY KEY (day, place)
+);
 CREATE TABLE IF NOT EXISTS lottery_draws (
     day         TEXT PRIMARY KEY,
     winner_id   INTEGER,
@@ -892,9 +899,9 @@ class DB:
         await self.conn.commit()
         return "ok", count + 1
 
-    async def lottery_draw(self, day: str, jackpot: int, rnd=None) -> dict | None:
-        """Главный розыгрыш дня: один победитель, шанс пропорционален числу билетов.
-        None — этот день уже разыгран. Без билетов приз не выдаётся."""
+    async def lottery_draw(self, day: str, places: tuple[int, ...], rnd=None) -> dict | None:
+        """Главный розыгрыш дня: призовые места получают разные игроки, шанс пропорционален числу билетов.
+        None — этот день уже разыгран. Мест не больше, чем игроков с билетами."""
         import random
         rnd = rnd or random.SystemRandom()
         cur = await self.conn.execute("SELECT 1 FROM lottery_draws WHERE day = ?", (day,))
@@ -902,17 +909,23 @@ class DB:
             return None
         cur = await self.conn.execute("SELECT user_id FROM lottery_tickets WHERE day = ?", (day,))
         owners = [r["user_id"] for r in await cur.fetchall()]
-        winner = rnd.choice(owners) if owners else None
-        name = None
-        if winner is not None:
-            await self.conn.execute("UPDATE users SET balance = balance + ? WHERE id = ?", (jackpot, winner))
-            name = (await self.get_user(winner))["name"]
+        pool = list(owners)
+        winners = []
+        for place, prize in enumerate(places, 1):
+            if not pool:
+                break
+            uid = rnd.choice(pool)
+            pool = [o for o in pool if o != uid]  # один игрок — одно место
+            await self.conn.execute("UPDATE users SET balance = balance + ? WHERE id = ?", (prize, uid))
+            await self.conn.execute(
+                "INSERT INTO lottery_winners(day, place, user_id, prize) VALUES (?, ?, ?, ?)", (day, place, uid, prize))
+            winners.append({"place": place, "user": uid, "name": (await self.get_user(uid))["name"], "prize": prize})
+        total = sum(w["prize"] for w in winners)
         await self.conn.execute(
             "INSERT INTO lottery_draws(day, winner_id, prize, tickets, players, drawn_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (day, winner, jackpot if winner is not None else 0, len(owners), len(set(owners)), int(time.time())))
+            (day, winners[0]["user"] if winners else None, total, len(owners), len(set(owners)), int(time.time())))
         await self.conn.commit()
-        return {"winner": winner, "name": name, "tickets": len(owners), "players": len(set(owners)),
-                "prize": jackpot if winner is not None else 0}
+        return {"winners": winners, "prize": total, "tickets": len(owners), "players": len(set(owners))}
 
     async def lottery_stats(self, since: int = 0) -> dict:
         cur = await self.conn.execute(

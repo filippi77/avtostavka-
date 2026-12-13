@@ -2,7 +2,7 @@
 
 Фишки не выводятся, поэтому это игра на виртуальной валюте. Билет списывает LOTTERY_PRICE,
 мгновенный приз берётся по таблице LOTTERY_PRIZES, а сам билет попадает в розыгрыш
-LOTTERY_JACKPOT, который бот проводит раз в сутки (в LOTTERY_DRAW_HOUR по TOURNAMENT_TZ).
+призы LOTTERY_PLACES (1-е, 2-е, 3-е место), которые бот разыгрывает раз в сутки (в LOTTERY_DRAW_HOUR по TOURNAMENT_TZ).
 Шанс на джекпот пропорционален числу билетов за день (не больше LOTTERY_DAILY_LIMIT на игрока).
 """
 
@@ -103,24 +103,29 @@ def day_of(cfg: Config, now: float) -> str:
     return local.strftime("%Y-%m-%d")
 
 
+MEDALS = ("🥇", "🥈", "🥉")
+
+
 async def announce_draw(cfg: Config, db: DB, bot: Bot, day: str) -> None:
-    result = await db.lottery_draw(day, cfg.lottery_jackpot)
+    result = await db.lottery_draw(day, cfg.lottery_places)
     if result is None:
         return
-    if result["winner"] is None:
+    if not result["winners"]:
         text = t("lot_draw_none")
     else:
-        text = t("lot_draw_win", prize=f"{result['prize']:,}".replace(",", " "), name=escape(result["name"]),
-                 tickets=result["tickets"], players=result["players"], hour=cfg.lottery_draw_hour)
-    chats = {await db.get_state("main_chat")} - {None}
-    for chat in chats:
+        lines = "\n".join(f"{MEDALS[w['place'] - 1] if w['place'] <= 3 else w['place']} <b>{escape(w['name'])}</b> — {fmt(w['prize'])}"
+                          for w in result["winners"])
+        text = t("lot_draw_win", total=fmt(result["prize"]), lines=lines, tickets=result["tickets"],
+                 players=result["players"], hour=cfg.lottery_draw_hour)
+    chat = await db.get_state("main_chat")
+    if chat:
         try:
             await bot.send_message(int(chat), text)
         except Exception:
             log.exception("failed to announce lottery draw to %s", chat)
-    if result["winner"] is not None:
+    for w in result["winners"]:
         try:
-            await bot.send_message(result["winner"], text)
+            await bot.send_message(w["user"], t("lot_draw_dm", place=w["place"], prize=fmt(w["prize"])))
         except Exception:
             pass  # личку с ботом игрок мог не открыть
 
