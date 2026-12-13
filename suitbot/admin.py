@@ -140,8 +140,6 @@ async def panel(cfg: Config, db: DB, bot: Bot) -> tuple[str, InlineKeyboardMarku
             ])
     rows.append([InlineKeyboardButton(text="⌨️ Показать кнопки в чате", callback_data="adm:keys:1"),
                  InlineKeyboardButton(text="✖️ Убрать", callback_data="adm:keys:0")])
-    lot_on = await lottery.lottery_on(cfg, db)
-    rows.append([InlineKeyboardButton(text=f"🎟 Лотерея: {'выключить' if lot_on else 'включить'}", callback_data="adm:lot")])
     hr_on = await lottery.hour_on(cfg, db)
     rows.append([InlineKeyboardButton(text=f"🎫 Часовой тираж: {'выключить' if hr_on else 'включить'}", callback_data="adm:hour")])
     rows.append([InlineKeyboardButton(text="💼 Банк букмекера", callback_data="adm:bank")])
@@ -155,13 +153,6 @@ async def panel(cfg: Config, db: DB, bot: Bot) -> tuple[str, InlineKeyboardMarku
 def duel_news_text(cfg: Config) -> str:
     return t("duel_news", min=cfg.duel_min_stake, max=cfg.duel_max_stake,
              options=", ".join(map(str, cfg.duel_game_options)))
-
-
-def lottery_line(s: dict, cfg: Config) -> str:
-    paid = s["instant"] + s["jackpots"]
-    result = s["spent"] - paid
-    return (f"🎟 Лотерея: билетов {s['tickets']}, куплено на {s['spent']:,}, выплачено {paid:,} "
-            f"(джекпоты {s['jackpots']:,}) → {result:+,} фишек у букмекера").replace(",", " ")
 
 
 def hour_line(s: dict) -> str:
@@ -192,7 +183,6 @@ async def bank_report(cfg: Config, db: DB) -> tuple[str, InlineKeyboardMarkup]:
     lines = [
         "💼 <b>Банк букмекера</b> (основной кошелёк, без турниров)", "",
         line("За 24 часа", day), "", line("За всё время", total), "", cap_line,
-        lottery_line(await db.lottery_stats(), cfg),
         hour_line(await db.hour_stats()),
         f"Куплено за звёзды: {total['stars']} ⭐ ({total['bought_chips']:,} фишек)".replace(",", " "),
         "",
@@ -429,10 +419,6 @@ def build_router(cfg: Config, db: DB) -> Router:
         elif action == "cards":
             await db.set_state("card_every", parts[2])
             note = f"Карточки: {cards.frequency_label(int(parts[2]))}"
-        elif action == "lot":
-            on = await lottery.lottery_on(cfg, db)
-            await db.set_state("lottery_enabled", "0" if on else "1")
-            note = "Лотерея выключена." if on else "Лотерея включена."
         elif action == "hour":
             on = await lottery.hour_on(cfg, db)
             await db.set_state("hour_lottery_enabled", "0" if on else "1")

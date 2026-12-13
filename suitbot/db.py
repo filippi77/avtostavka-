@@ -151,30 +151,6 @@ CREATE TABLE IF NOT EXISTS purchases (
     price       INTEGER NOT NULL,
     created_at  INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS lottery_tickets (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    user_id     INTEGER NOT NULL,
-    day         TEXT NOT NULL,      -- розыгрыш дня, в котором участвует билет
-    price       INTEGER NOT NULL,
-    prize       INTEGER NOT NULL,   -- мгновенный приз
-    created_at  INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS lottery_day ON lottery_tickets(day);
-CREATE TABLE IF NOT EXISTS lottery_winners (
-    day         TEXT NOT NULL,
-    place       INTEGER NOT NULL,
-    user_id     INTEGER NOT NULL,
-    prize       INTEGER NOT NULL,
-    PRIMARY KEY (day, place)
-);
-CREATE TABLE IF NOT EXISTS lottery_draws (
-    day         TEXT PRIMARY KEY,
-    winner_id   INTEGER,
-    prize       INTEGER NOT NULL,
-    tickets     INTEGER NOT NULL,
-    players     INTEGER NOT NULL,
-    drawn_at    INTEGER NOT NULL
-);
 CREATE TABLE IF NOT EXISTS hour_tickets (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     round       TEXT NOT NULL,      -- час тиража, «2026-12-13T14»
@@ -183,6 +159,14 @@ CREATE TABLE IF NOT EXISTS hour_tickets (
     price       INTEGER NOT NULL,
     created_at  INTEGER NOT NULL,
     UNIQUE(round, num)
+);
+CREATE TABLE IF NOT EXISTS hour_winners (
+    round       TEXT NOT NULL,
+    place       INTEGER NOT NULL,
+    user_id     INTEGER NOT NULL,
+    num         INTEGER NOT NULL,
+    prize       INTEGER NOT NULL,
+    PRIMARY KEY (round, place)
 );
 CREATE TABLE IF NOT EXISTS hour_draws (
     round       TEXT PRIMARY KEY,
@@ -879,63 +863,6 @@ class DB:
         cur = await self.conn.execute("SELECT * FROM drops WHERE closed = 0 AND created_at < ?", (ts,))
         return await cur.fetchall()
 
-    # --- лотерея ------------------------------------------------------------
-
-    async def buy_lottery_ticket(self, user_id: int, price: int, prize: int, day: str, limit: int) -> tuple[str, int]:
-        """Покупка билета: списывает цену, сразу начисляет мгновенный приз и записывает билет
-        в розыгрыш дня. Возвращает ("ok" | "limit" | "funds", билетов за этот розыгрыш)."""
-        cur = await self.conn.execute(
-            "SELECT COUNT(*) AS n FROM lottery_tickets WHERE user_id = ? AND day = ?", (user_id, day))
-        count = (await cur.fetchone())["n"]
-        if count >= limit:
-            return "limit", count
-        cur = await self.conn.execute(
-            "UPDATE users SET balance = balance - ? + ? WHERE id = ? AND balance >= ?", (price, prize, user_id, price))
-        if not cur.rowcount:
-            return "funds", count
-        await self.conn.execute(
-            "INSERT INTO lottery_tickets(user_id, day, price, prize, created_at) VALUES (?, ?, ?, ?, ?)",
-            (user_id, day, price, prize, int(time.time())))
-        await self.conn.commit()
-        return "ok", count + 1
-
-    async def lottery_draw(self, day: str, places: tuple[int, ...], rnd=None) -> dict | None:
-        """Главный розыгрыш дня: призовые места получают разные игроки, шанс пропорционален числу билетов.
-        None — этот день уже разыгран. Мест не больше, чем игроков с билетами."""
-        import random
-        rnd = rnd or random.SystemRandom()
-        cur = await self.conn.execute("SELECT 1 FROM lottery_draws WHERE day = ?", (day,))
-        if await cur.fetchone():
-            return None
-        cur = await self.conn.execute("SELECT user_id FROM lottery_tickets WHERE day = ?", (day,))
-        owners = [r["user_id"] for r in await cur.fetchall()]
-        pool = list(owners)
-        winners = []
-        for place, prize in enumerate(places, 1):
-            if not pool:
-                break
-            uid = rnd.choice(pool)
-            pool = [o for o in pool if o != uid]  # один игрок — одно место
-            await self.conn.execute("UPDATE users SET balance = balance + ? WHERE id = ?", (prize, uid))
-            await self.conn.execute(
-                "INSERT INTO lottery_winners(day, place, user_id, prize) VALUES (?, ?, ?, ?)", (day, place, uid, prize))
-            winners.append({"place": place, "user": uid, "name": (await self.get_user(uid))["name"], "prize": prize})
-        total = sum(w["prize"] for w in winners)
-        await self.conn.execute(
-            "INSERT INTO lottery_draws(day, winner_id, prize, tickets, players, drawn_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (day, winners[0]["user"] if winners else None, total, len(owners), len(set(owners)), int(time.time())))
-        await self.conn.commit()
-        return {"winners": winners, "prize": total, "tickets": len(owners), "players": len(set(owners))}
-
-    async def lottery_stats(self, since: int = 0) -> dict:
-        cur = await self.conn.execute(
-            "SELECT COUNT(*) AS n, COALESCE(SUM(price), 0) AS spent, COALESCE(SUM(prize), 0) AS paid "
-            "FROM lottery_tickets WHERE created_at >= ?", (since,))
-        row = await cur.fetchone()
-        cur = await self.conn.execute(
-            "SELECT COALESCE(SUM(prize), 0) AS s FROM lottery_draws WHERE drawn_at >= ?", (since,))
-        return {"tickets": row["n"], "spent": row["spent"], "instant": row["paid"], "jackpots": (await cur.fetchone())["s"]}
-
     # --- часовой тираж ------------------------------------------------------
 
     async def buy_hour_tickets(self, user_id: int, price: int, count: int, round_: str, limit: int) -> tuple[str, list[int]]:
@@ -977,8 +904,10 @@ class DB:
             "WHERE t.round = ? ORDER BY t.num", (round_,))
         return await cur.fetchall()
 
-    async def hour_draw(self, round_: str, rake: float, seed: int, rnd=None) -> dict | None:
-        """Выбирает победный билет. None — час уже разыгран. Если игрок один, тираж не состоялся: билеты возвращаются."""
+    async def hour_draw(self, round_: str, rake: float, seed: int, places: tuple[int, ...] = (50, 30, 20),
+                        rnd=None) -> dict | None:
+        """Тираж часа. Призовые места получают разные игроки (шанс — по числу билетов), банк за вычетом
+        комиссии делится по долям places. None — час уже разыгран. Игрок один — билеты возвращаются."""
         import random
         rnd = rnd or random.SystemRandom()
         cur = await self.conn.execute("SELECT 1 FROM hour_draws WHERE round = ?", (round_,))
@@ -986,26 +915,40 @@ class DB:
             return None
         tickets = await self.hour_tickets(round_)
         info = await self.hour_round(round_)
-        winner = None
-        prize = 0
+        winners: list[dict] = []
         if info["players"] >= 2:
-            winner = rnd.choice(tickets)
-            prize = int(info["pool"] * (1 - rake)) + seed
-            await self.conn.execute("UPDATE users SET balance = balance + ? WHERE id = ?", (prize, winner["user_id"]))
+            pool_left = list(tickets)
+            picked = []
+            for _ in places:
+                if not pool_left:
+                    break
+                t = rnd.choice(pool_left)
+                picked.append(t)
+                pool_left = [x for x in pool_left if x["user_id"] != t["user_id"]]  # один игрок — одно место
+            shares = places[:len(picked)]
+            distributable = int(info["pool"] * (1 - rake)) + seed
+            prizes = [distributable * share // sum(shares) for share in shares]
+            prizes[0] += distributable - sum(prizes)  # остаток от деления — первому месту, чтобы банк разошёлся целиком
+            for place, (t, prize) in enumerate(zip(picked, prizes), 1):
+                await self.conn.execute("UPDATE users SET balance = balance + ? WHERE id = ?", (prize, t["user_id"]))
+                await self.conn.execute(
+                    "INSERT INTO hour_winners(round, place, user_id, num, prize) VALUES (?, ?, ?, ?, ?)",
+                    (round_, place, t["user_id"], t["num"], prize))
+                winners.append({"place": place, "user": t["user_id"], "name": t["name"], "num": t["num"], "prize": prize})
         else:
             await self.conn.execute(
                 "UPDATE users SET balance = balance + (SELECT COALESCE(SUM(price), 0) FROM hour_tickets "
                 "WHERE round = ? AND user_id = users.id) WHERE id IN (SELECT user_id FROM hour_tickets WHERE round = ?)",
                 (round_, round_))
+        total = sum(w["prize"] for w in winners)
         await self.conn.execute(
             "INSERT INTO hour_draws(round, winner_id, num, pool, prize, tickets, players, drawn_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (round_, winner["user_id"] if winner else None, winner["num"] if winner else None, info["pool"], prize,
-             info["tickets"], info["players"], int(time.time())))
+            (round_, winners[0]["user"] if winners else None, winners[0]["num"] if winners else None, info["pool"],
+             total, info["tickets"], info["players"], int(time.time())))
         await self.conn.commit()
-        return {"winner": winner["user_id"] if winner else None, "name": winner["name"] if winner else None,
-                "num": winner["num"] if winner else None, "prize": prize, "pool": info["pool"],
-                "tickets": info["tickets"], "players": info["players"], "all": [t["num"] for t in tickets]}
+        return {"winners": winners, "prize": total, "pool": info["pool"], "tickets": info["tickets"],
+                "players": info["players"], "all": [t["num"] for t in tickets]}
 
     async def hour_stats(self) -> dict:
         cur = await self.conn.execute(
