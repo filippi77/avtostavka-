@@ -148,3 +148,17 @@ def test_keyboard_button_places_bet_and_stake(tmp_path):
         assert (await db.get_user(7))["balance"] == 300
 
     run_with_db(tmp_path, body)
+
+
+def test_total_cards_commands(tmp_path):
+    async def body(db):
+        await db.mark_game_seen(207, fresh_after=0)
+        session = Session()
+        await feed(CFG, db, session, "/t23")
+        await feed(CFG, db, session, "/t32 100")
+        bets = await db.user_open_bets(7)
+        assert sorted((b["pick"], b["coef"], b["amount"]) for b in bets) == [("23", 8.0, 50), ("32", 5.0, 100)]
+        posted = " ".join(c[2] for c in session.calls if c[0] == "SendMessage")
+        assert "тотал карт 2/3" in posted and "тотал карт 3/2" in posted
+
+    run_with_db(tmp_path, body)

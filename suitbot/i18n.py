@@ -499,6 +499,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "lot_off": ("Лотерея сейчас выключена.", "Lotereya hozir o'chirilgan."),
     "lot_draw_win": ("🎟 <b>Розыгрыш дня!</b> Джекпот {prize} фишек уходит игроку <b>{name}</b> 🎉\nБилетов: {tickets} у {players} игроков. Следующий розыгрыш — завтра в {hour}:00.", "🎟 <b>Kun o'yini!</b> {prize} fishka jekpoti <b>{name}</b> ga 🎉\nBiletlar: {tickets}, o'yinchilar: {players}. Keyingi o'yin — ertaga {hour}:00."),
     "lot_draw_none": ("🎟 Розыгрыш дня: билетов не было. Покупайте билеты — /lottery!", "🎟 Kun o'yini: biletlar yo'q. /lottery orqali bilet oling!"),
+    "cmd_t23": ("Тотал карт 2/3 — у игрока 2, у банкира 3 (×8)", "Jami karta 2/3 — o'yinchida 2, bankirda 3 (×8)"),
+    "cmd_t32": ("Тотал карт 3/2 — у игрока 3, у банкира 2 (×5)", "Jami karta 3/2 — o'yinchida 3, bankirda 2 (×5)"),
     "cmd_deal": ("Раздача — у обоих по 2 карты (×2.5)", "Taqsimot — ikkalasida 2 tadan karta (×2.5)"),
     "cmd_stake": ("Сумма ставки: /stake 500 или /hearts 500", "Stavka summasi: /stake 500 yoki /hearts 500"),
     "cmd_p1": ("П1 — победа первой команды в ближайшей серии", "P1 — eng yaqin seriyada birinchi jamoa g'alabasi"),
