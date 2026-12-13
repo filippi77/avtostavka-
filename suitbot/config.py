@@ -149,6 +149,13 @@ class Config:
     lottery_daily_limit: int = int(os.getenv("LOTTERY_DAILY_LIMIT", "20"))
     lottery_jackpot: int = int(os.getenv("LOTTERY_JACKPOT", "100000"))
     lottery_draw_hour: int = int(os.getenv("LOTTERY_DRAW_HOUR", "22"))  # час по TOURNAMENT_TZ
+    # Часовой тираж: номерные билеты, раз в час барабан выбирает один билет.
+    # Выигрыш — банк (все билеты часа) минус комиссия + стартовая добавка. Билеты на этот час: HOUR_TICKET_LIMIT на игрока.
+    hour_lottery_enabled: bool = os.getenv("HOUR_LOTTERY_ENABLED", "1") == "1"
+    hour_ticket_price: int = int(os.getenv("HOUR_TICKET_PRICE", "100"))
+    hour_ticket_limit: int = int(os.getenv("HOUR_TICKET_LIMIT", "10"))
+    hour_rake: float = float(os.getenv("HOUR_RAKE", "0.1"))  # доля банка, которая не выплачивается
+    hour_seed: int = int(os.getenv("HOUR_SEED", "0"))  # добавка от владельца к каждому состоявшемуся тиражу
     # Магазин за фишки (в личке с ботом).
     shop_enabled: bool = os.getenv("SHOP_ENABLED", "1") == "1"
     shop_badges: tuple[str, ...] = tuple(os.getenv("SHOP_BADGES", "💎,🐉,🦁,⚡️,🔥,🍀,🎩,🦅").split(","))

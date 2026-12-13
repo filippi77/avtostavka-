@@ -168,6 +168,25 @@ CREATE TABLE IF NOT EXISTS lottery_draws (
     players     INTEGER NOT NULL,
     drawn_at    INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS hour_tickets (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    round       TEXT NOT NULL,      -- час тиража, «2026-12-13T14»
+    num         INTEGER NOT NULL,   -- номер билета в тираже
+    user_id     INTEGER NOT NULL,
+    price       INTEGER NOT NULL,
+    created_at  INTEGER NOT NULL,
+    UNIQUE(round, num)
+);
+CREATE TABLE IF NOT EXISTS hour_draws (
+    round       TEXT PRIMARY KEY,
+    winner_id   INTEGER,            -- NULL: тираж не состоялся, билеты возвращены
+    num         INTEGER,
+    pool        INTEGER NOT NULL,
+    prize       INTEGER NOT NULL,
+    tickets     INTEGER NOT NULL,
+    players     INTEGER NOT NULL,
+    drawn_at    INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS state (
     key         TEXT PRIMARY KEY,
     value       TEXT NOT NULL
@@ -903,6 +922,84 @@ class DB:
         cur = await self.conn.execute(
             "SELECT COALESCE(SUM(prize), 0) AS s FROM lottery_draws WHERE drawn_at >= ?", (since,))
         return {"tickets": row["n"], "spent": row["spent"], "instant": row["paid"], "jackpots": (await cur.fetchone())["s"]}
+
+    # --- часовой тираж ------------------------------------------------------
+
+    async def buy_hour_tickets(self, user_id: int, price: int, count: int, round_: str, limit: int) -> tuple[str, list[int]]:
+        """Покупает count номерных билетов в тираж round_. ("ok" | "limit" | "funds", номера билетов)."""
+        cur = await self.conn.execute(
+            "SELECT COUNT(*) AS n FROM hour_tickets WHERE round = ? AND user_id = ?", (round_, user_id))
+        if (await cur.fetchone())["n"] + count > limit:
+            return "limit", []
+        cur = await self.conn.execute(
+            "UPDATE users SET balance = balance - ? WHERE id = ? AND balance >= ?", (price * count, user_id, price * count))
+        if not cur.rowcount:
+            return "funds", []
+        cur = await self.conn.execute("SELECT COALESCE(MAX(num), 0) AS m FROM hour_tickets WHERE round = ?", (round_,))
+        first = (await cur.fetchone())["m"] + 1
+        nums = list(range(first, first + count))
+        await self.conn.executemany(
+            "INSERT INTO hour_tickets(round, num, user_id, price, created_at) VALUES (?, ?, ?, ?, ?)",
+            [(round_, n, user_id, price, int(time.time())) for n in nums])
+        await self.conn.commit()
+        return "ok", nums
+
+    async def hour_round(self, round_: str) -> dict:
+        cur = await self.conn.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(price), 0) AS pool, COUNT(DISTINCT user_id) AS players "
+            "FROM hour_tickets WHERE round = ?", (round_,))
+        row = await cur.fetchone()
+        return {"tickets": row["n"], "pool": row["pool"], "players": row["players"]}
+
+    async def hour_pending_rounds(self, before: str) -> list[str]:
+        """Часы с билетами, которые уже закончились, но ещё не разыграны."""
+        cur = await self.conn.execute(
+            "SELECT DISTINCT round FROM hour_tickets WHERE round < ? "
+            "AND round NOT IN (SELECT round FROM hour_draws) ORDER BY round", (before,))
+        return [r["round"] for r in await cur.fetchall()]
+
+    async def hour_tickets(self, round_: str) -> list[aiosqlite.Row]:
+        cur = await self.conn.execute(
+            "SELECT t.num, t.user_id, u.name FROM hour_tickets t JOIN users u ON u.id = t.user_id "
+            "WHERE t.round = ? ORDER BY t.num", (round_,))
+        return await cur.fetchall()
+
+    async def hour_draw(self, round_: str, rake: float, seed: int, rnd=None) -> dict | None:
+        """Выбирает победный билет. None — час уже разыгран. Если игрок один, тираж не состоялся: билеты возвращаются."""
+        import random
+        rnd = rnd or random.SystemRandom()
+        cur = await self.conn.execute("SELECT 1 FROM hour_draws WHERE round = ?", (round_,))
+        if await cur.fetchone():
+            return None
+        tickets = await self.hour_tickets(round_)
+        info = await self.hour_round(round_)
+        winner = None
+        prize = 0
+        if info["players"] >= 2:
+            winner = rnd.choice(tickets)
+            prize = int(info["pool"] * (1 - rake)) + seed
+            await self.conn.execute("UPDATE users SET balance = balance + ? WHERE id = ?", (prize, winner["user_id"]))
+        else:
+            await self.conn.execute(
+                "UPDATE users SET balance = balance + (SELECT COALESCE(SUM(price), 0) FROM hour_tickets "
+                "WHERE round = ? AND user_id = users.id) WHERE id IN (SELECT user_id FROM hour_tickets WHERE round = ?)",
+                (round_, round_))
+        await self.conn.execute(
+            "INSERT INTO hour_draws(round, winner_id, num, pool, prize, tickets, players, drawn_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (round_, winner["user_id"] if winner else None, winner["num"] if winner else None, info["pool"], prize,
+             info["tickets"], info["players"], int(time.time())))
+        await self.conn.commit()
+        return {"winner": winner["user_id"] if winner else None, "name": winner["name"] if winner else None,
+                "num": winner["num"] if winner else None, "prize": prize, "pool": info["pool"],
+                "tickets": info["tickets"], "players": info["players"], "all": [t["num"] for t in tickets]}
+
+    async def hour_stats(self) -> dict:
+        cur = await self.conn.execute(
+            "SELECT COUNT(*) AS draws, COALESCE(SUM(pool - prize), 0) AS house, COALESCE(SUM(tickets), 0) AS tickets "
+            "FROM hour_draws WHERE winner_id IS NOT NULL")
+        row = await cur.fetchone()
+        return {"draws": row["draws"], "house": row["house"], "tickets": row["tickets"]}
 
     # --- магазин ------------------------------------------------------------
 

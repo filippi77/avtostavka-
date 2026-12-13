@@ -142,6 +142,8 @@ async def panel(cfg: Config, db: DB, bot: Bot) -> tuple[str, InlineKeyboardMarku
                  InlineKeyboardButton(text="✖️ Убрать", callback_data="adm:keys:0")])
     lot_on = await lottery.lottery_on(cfg, db)
     rows.append([InlineKeyboardButton(text=f"🎟 Лотерея: {'выключить' if lot_on else 'включить'}", callback_data="adm:lot")])
+    hr_on = await lottery.hour_on(cfg, db)
+    rows.append([InlineKeyboardButton(text=f"🎫 Часовой тираж: {'выключить' if hr_on else 'включить'}", callback_data="adm:hour")])
     rows.append([InlineKeyboardButton(text="💼 Банк букмекера", callback_data="adm:bank")])
     rows.append([InlineKeyboardButton(text="🎁 Выдать всем фишки", callback_data="adm:gift")])
     rows.append([InlineKeyboardButton(text=f"♻️ Сбросить балансы ({cfg.reset_amount} всем)", callback_data="adm:reset")])
@@ -160,6 +162,11 @@ def lottery_line(s: dict, cfg: Config) -> str:
     result = s["spent"] - paid
     return (f"🎟 Лотерея: билетов {s['tickets']}, куплено на {s['spent']:,}, выплачено {paid:,} "
             f"(джекпоты {s['jackpots']:,}) → {result:+,} фишек у букмекера").replace(",", " ")
+
+
+def hour_line(s: dict) -> str:
+    return (f"🎫 Часовой тираж: состоялось {s['draws']}, билетов {s['tickets']}, "
+            f"у букмекера {s['house']:+,} фишек (комиссия минус добавка)").replace(",", " ")
 
 
 async def bank_report(cfg: Config, db: DB) -> tuple[str, InlineKeyboardMarkup]:
@@ -186,6 +193,7 @@ async def bank_report(cfg: Config, db: DB) -> tuple[str, InlineKeyboardMarkup]:
         "💼 <b>Банк букмекера</b> (основной кошелёк, без турниров)", "",
         line("За 24 часа", day), "", line("За всё время", total), "", cap_line,
         lottery_line(await db.lottery_stats(), cfg),
+        hour_line(await db.hour_stats()),
         f"Куплено за звёзды: {total['stars']} ⭐ ({total['bought_chips']:,} фишек)".replace(",", " "),
         "",
         "Фишки нельзя вывести, поэтому реальные расходы — только призы в звёздах. "
@@ -425,6 +433,10 @@ def build_router(cfg: Config, db: DB) -> Router:
             on = await lottery.lottery_on(cfg, db)
             await db.set_state("lottery_enabled", "0" if on else "1")
             note = "Лотерея выключена." if on else "Лотерея включена."
+        elif action == "hour":
+            on = await lottery.hour_on(cfg, db)
+            await db.set_state("hour_lottery_enabled", "0" if on else "1")
+            note = "Часовой тираж выключен." if on else "Часовой тираж включён."
         elif action == "keys":
             main_chat = await db.get_state("main_chat")
             if not main_chat:

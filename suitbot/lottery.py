@@ -15,7 +15,7 @@ from html import escape
 
 from aiogram import Bot, F, Router
 from aiogram.enums import ChatType
-from aiogram.filters import Command
+from aiogram.filters import Command, CommandObject
 from aiogram.types import Message
 
 from .access import SubscriptionChecker
@@ -29,6 +29,55 @@ log = logging.getLogger(__name__)
 
 SHOW_SECONDS = 30  # столько живёт строка с обычным результатом в чате; крупные выигрыши остаются
 BIG_PRIZE = 1000
+
+
+def hour_round(cfg: Config, now: float) -> str:
+    """Тираж, в который попадёт билет, купленный сейчас: текущий час по TOURNAMENT_TZ."""
+    return datetime.fromtimestamp(now, zone(cfg.tournament_tz)).strftime("%Y-%m-%dT%H")
+
+
+async def hour_on(cfg: Config, db: DB) -> bool:
+    return await db.get_state("hour_lottery_enabled", "1" if cfg.hour_lottery_enabled else "0") == "1"
+
+
+def fmt(n: int) -> str:
+    return f"{n:,}".replace(",", " ")
+
+
+async def run_hour_draw(cfg: Config, db: DB, bot: Bot, round_: str, rnd=None, pause: float = 1.3) -> dict | None:
+    """Проводит тираж часа и показывает «барабан» в чате: сообщение несколько раз меняется,
+    затем выпадает номер, ник победителя и сумма."""
+    result = await db.hour_draw(round_, cfg.hour_rake, cfg.hour_seed, rnd)
+    if result is None:
+        return None
+    rnd = rnd or random.SystemRandom()
+    chat = await db.get_state("main_chat")
+    if not chat:
+        return result
+    chat = int(chat)
+    head = t("hr_head", tickets=result["tickets"], players=result["players"], pool=fmt(result["pool"]))
+    try:
+        if result["winner"] is None:
+            await bot.send_message(chat, t("hr_cancel", tickets=result["tickets"]))
+            return result
+        msg = await bot.send_message(chat, head + "\n\n" + t("hr_spin", nums="· · ·"))
+        pool_nums = result["all"]
+        for _ in range(5):
+            await asyncio.sleep(pause)
+            shown = " · ".join(f"<b>№{rnd.choice(pool_nums)}</b>" for _ in range(3))
+            await bot.edit_message_text(head + "\n\n" + t("hr_spin", nums=shown), chat_id=chat, message_id=msg.message_id)
+        await asyncio.sleep(pause)
+        await bot.edit_message_text(
+            head + "\n\n" + t("hr_win", num=result["num"], name=escape(result["name"]), prize=fmt(result["prize"])),
+            chat_id=chat, message_id=msg.message_id)
+    except Exception:
+        log.exception("failed to show the hourly draw in %s", chat)
+    if result["winner"] is not None:
+        try:
+            await bot.send_message(result["winner"], t("hr_win_dm", num=result["num"], prize=fmt(result["prize"])))
+        except Exception:
+            pass
+    return result
 
 
 async def lottery_on(cfg: Config, db: DB) -> bool:
@@ -83,6 +132,9 @@ async def loop(cfg: Config, db: DB, bot: Bot) -> None:
             local = datetime.fromtimestamp(now, zone(cfg.tournament_tz))
             if local.hour >= cfg.lottery_draw_hour and await lottery_on(cfg, db):
                 await announce_draw(cfg, db, bot, local.strftime("%Y-%m-%d"))
+            # часовой тираж: разыгрываем все закончившиеся часы с билетами (даже если бот простоял)
+            for round_ in await db.hour_pending_rounds(hour_round(cfg, now)):
+                await run_hour_draw(cfg, db, bot, round_)
         except Exception:
             log.exception("lottery loop failed")
         await asyncio.sleep(30)
@@ -133,6 +185,44 @@ def build_router(cfg: Config, db: DB, ensure_user, subs: SubscriptionChecker) ->
                 pass
             sent = await bot.send_message(message.chat.id, f"{name}: {text}")
             schedule_delete(sent, REPLY_TTL)
+        else:
+            await message.answer(text)
+
+    @router.message(Command("ticket", "tk"), F.from_user, ~F.sender_chat)
+    async def on_ticket(message: Message, command: CommandObject, bot: Bot) -> None:
+        """/ticket [сколько] — номерные билеты в тираж этого часа."""
+        user = await ensure_user(message.from_user)
+        in_group = message.chat.type != ChatType.PRIVATE
+        arg = (command.args or "1").split()[0]
+        count = int(arg) if arg.isdigit() and int(arg) > 0 else 1
+        name = escape(user["name"])
+        round_ = hour_round(cfg, time.time())
+        ok = False
+        if not await hour_on(cfg, db):
+            text = t("tk_off")
+        elif not await subs.is_subscribed(bot, user["id"]):
+            text = subs.alert()
+        else:
+            status, nums = await db.buy_hour_tickets(
+                user["id"], cfg.hour_ticket_price, count, round_, cfg.hour_ticket_limit)
+            if status == "limit":
+                text = t("tk_limit", limit=cfg.hour_ticket_limit)
+            elif status == "funds":
+                text = t("tk_funds", price=cfg.hour_ticket_price * count,
+                         balance=(await db.get_user(user["id"]))["balance"])
+            else:
+                info = await db.hour_round(round_)
+                shown = ", ".join(f"№{n}" for n in nums)
+                text = t("tk_ok", name=name, nums=shown, tickets=info["tickets"], pool=fmt(info["pool"]),
+                         left=(await db.get_user(user["id"]))["balance"])
+                ok = True
+        if in_group:
+            try:
+                await message.delete()
+            except Exception:
+                pass
+            sent = await bot.send_message(message.chat.id, text if ok else f"{name}: {text}")
+            schedule_delete(sent, SHOW_SECONDS if ok else REPLY_TTL)
         else:
             await message.answer(text)
 
