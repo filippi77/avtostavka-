@@ -40,6 +40,11 @@ async def hour_on(cfg: Config, db: DB) -> bool:
     return await db.get_state("hour_lottery_enabled", "1" if cfg.hour_lottery_enabled else "0") == "1"
 
 
+async def hour_seed(cfg: Config, db: DB) -> int:
+    """Добавка владельца к призам каждого тиража (меняется в /admin, нужна для раскрутки)."""
+    return int(await db.get_state("hour_seed", str(cfg.hour_seed)))
+
+
 def fmt(n: int) -> str:
     return f"{n:,}".replace(",", " ")
 
@@ -56,7 +61,7 @@ def winners_text(winners: list[dict]) -> str:
 async def run_hour_draw(cfg: Config, db: DB, bot: Bot, round_: str, rnd=None, pause: float = 1.3) -> dict | None:
     """Проводит тираж часа и показывает «барабан» в чате: сообщение несколько раз меняется, затем по очереди
     открываются места (3-е, 2-е, 1-е) с номером билета, ником и суммой."""
-    result = await db.hour_draw(round_, cfg.hour_rake, cfg.hour_seed, cfg.hour_places, rnd)
+    result = await db.hour_draw(round_, cfg.hour_rake, await hour_seed(cfg, db), cfg.hour_places, rnd)
     if result is None:
         return None
     rnd = rnd or random.SystemRandom()

@@ -18,6 +18,7 @@ from .db import DB
 log = logging.getLogger(__name__)
 
 TOURNAMENT_DAYS = (1, 3, 7)
+SEED_OPTIONS = (0, 20000, 100000)  # добавка к призам часового тиража: обычные призы или для раскрутки
 WINDOW_OPTIONS = ("auto", "20", "30", "45", "60", "0")  # авто / секунд после поста предыдущей игры / выкл
 RESERVE_OPTIONS = (10, 20, 30, 40)  # запас до старта следующей игры в авто-режиме, секунд
 GIFT_AMOUNTS = {"main": (500, 1000, 5000), "tour": (200, 500, 1000)}
@@ -142,6 +143,10 @@ async def panel(cfg: Config, db: DB, bot: Bot) -> tuple[str, InlineKeyboardMarku
                  InlineKeyboardButton(text="✖️ Убрать", callback_data="adm:keys:0")])
     hr_on = await lottery.hour_on(cfg, db)
     rows.append([InlineKeyboardButton(text=f"🎫 Часовой тираж: {'выключить' if hr_on else 'включить'}", callback_data="adm:hour")])
+    seed = await lottery.hour_seed(cfg, db)
+    lines.append(f"Призы тиража: банк билетов − 10% + добавка {seed:,}".replace(",", " "))
+    rows.append([InlineKeyboardButton(text=("✅ " if seed == s else "") + ("обычные" if s == 0 else f"+{s:,}".replace(",", " ")),
+                                      callback_data=f"adm:seed:{s}") for s in SEED_OPTIONS])
     rows.append([InlineKeyboardButton(text="💼 Банк букмекера", callback_data="adm:bank")])
     rows.append([InlineKeyboardButton(text="🎁 Выдать всем фишки", callback_data="adm:gift")])
     rows.append([InlineKeyboardButton(text=f"♻️ Сбросить балансы ({cfg.reset_amount} всем)", callback_data="adm:reset")])
@@ -419,6 +424,10 @@ def build_router(cfg: Config, db: DB) -> Router:
         elif action == "cards":
             await db.set_state("card_every", parts[2])
             note = f"Карточки: {cards.frequency_label(int(parts[2]))}"
+        elif action == "seed":
+            if int(parts[2]) in SEED_OPTIONS:
+                await db.set_state("hour_seed", parts[2])
+                note = f"Добавка к призам тиража: {int(parts[2]):,}.".replace(",", " ")
         elif action == "hour":
             on = await lottery.hour_on(cfg, db)
             await db.set_state("hour_lottery_enabled", "0" if on else "1")
