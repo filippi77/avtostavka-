@@ -84,3 +84,13 @@ def test_hour_three_places_split_pool(tmp_path):
         assert (await db.hour_stats())["house"] == 100
 
     run_with_db(tmp_path, body)
+
+
+def test_news_text_mentions_command_and_seed(tmp_path):
+    async def body(db):
+        text = await lottery.news_text(CFG, db)
+        assert "/ticket" in text and "50%" in text and "30%" in text and "20%" in text
+        await db.set_state("hour_seed", "100000")
+        assert "100 000" in await lottery.news_text(CFG, db)
+
+    run_with_db(tmp_path, body)

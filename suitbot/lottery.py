@@ -45,6 +45,13 @@ async def hour_seed(cfg: Config, db: DB) -> int:
     return int(await db.get_state("hour_seed", str(cfg.hour_seed)))
 
 
+async def news_text(cfg: Config, db: DB) -> str:
+    seed = await hour_seed(cfg, db)
+    shares = [round(100 * p / sum(cfg.hour_places)) for p in cfg.hour_places] + [0, 0, 0]
+    return t("hr_news", price=cfg.hour_ticket_price, limit=cfg.hour_ticket_limit, p1=shares[0], p2=shares[1], p3=shares[2],
+             seed=t("hr_news_seed", seed=fmt(seed)) if seed else "")
+
+
 def fmt(n: int) -> str:
     return f"{n:,}".replace(",", " ")
 

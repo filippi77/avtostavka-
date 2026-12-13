@@ -142,7 +142,8 @@ async def panel(cfg: Config, db: DB, bot: Bot) -> tuple[str, InlineKeyboardMarku
     rows.append([InlineKeyboardButton(text="⌨️ Показать кнопки в чате", callback_data="adm:keys:1"),
                  InlineKeyboardButton(text="✖️ Убрать", callback_data="adm:keys:0")])
     hr_on = await lottery.hour_on(cfg, db)
-    rows.append([InlineKeyboardButton(text=f"🎫 Часовой тираж: {'выключить' if hr_on else 'включить'}", callback_data="adm:hour")])
+    rows.append([InlineKeyboardButton(text=f"🎫 Часовой тираж: {'выключить' if hr_on else 'включить'}", callback_data="adm:hour"),
+                 InlineKeyboardButton(text="📢 Анонс тиража", callback_data="adm:hournews")])
     seed = await lottery.hour_seed(cfg, db)
     lines.append(f"Призы тиража: банк билетов − 10% + добавка {seed:,}".replace(",", " "))
     rows.append([InlineKeyboardButton(text=("✅ " if seed == s else "") + ("обычные" if s == 0 else f"+{s:,}".replace(",", " ")),
@@ -424,6 +425,17 @@ def build_router(cfg: Config, db: DB) -> Router:
         elif action == "cards":
             await db.set_state("card_every", parts[2])
             note = f"Карточки: {cards.frequency_label(int(parts[2]))}"
+        elif action == "hournews":
+            main_chat = await db.get_state("main_chat")
+            if not main_chat:
+                note = "Чат ещё не выбран."
+            else:
+                msg = await bot.send_message(int(main_chat), await lottery.news_text(cfg, db))
+                try:
+                    await bot.pin_chat_message(int(main_chat), msg.message_id, disable_notification=True)
+                    note = "Анонс тиража отправлен и закреплён."
+                except Exception:
+                    note = "Анонс тиража отправлен."
         elif action == "seed":
             if int(parts[2]) in SEED_OPTIONS:
                 await db.set_state("hour_seed", parts[2])

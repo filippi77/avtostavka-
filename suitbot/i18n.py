@@ -499,6 +499,8 @@ TEXTS: dict[str, tuple[str, str]] = {
     "tk_funds": ("Не хватает фишек: нужно {price}, у вас {balance}.", "Fishkalar yetarli emas: kerak {price}, sizda {balance}."),
     "tk_off": ("Часовой тираж сейчас выключен.", "Soatlik tiraj hozir o'chirilgan."),
     "hr_head": ("🎰 <b>Тираж часа</b> · билетов {tickets} у {players} игроков\n💰 Банк {pool} · призы {prize}", "🎰 <b>Soat tiraji</b> · biletlar {tickets}, o'yinchilar {players}\n💰 Bank {pool} · sovrinlar {prize}"),
+    "hr_news": ("🎰 <b>ТИРАЖ КАЖДЫЙ ЧАС!</b>\n\nБерите билеты командой <b>/ticket</b> (или /ticket 3) — {price} фишек за билет, до {limit} в час.\nВ начале каждого часа барабан выбирает трёх победителей:\n🥇 {p1}% банка · 🥈 {p2}% · 🥉 {p3}%{seed}\n\nЧем больше билетов у вас, тем выше шанс. Фишки виртуальные, на реальные деньги не обмениваются.", "🎰 <b>HAR SOATDA TIRAJ!</b>\n\nBilet olish: <b>/ticket</b> (yoki /ticket 3) — {price} fishka, soatiga {limit} tagacha.\nHar soat boshida baraban uch g'olibni tanlaydi:\n🥇 bankning {p1}% · 🥈 {p2}% · 🥉 {p3}%{seed}\n\nBiletlar qancha ko'p bo'lsa, imkoniyat shuncha yuqori. Fishkalar virtual."),
+    "hr_news_seed": ("\n➕ Плюс {seed} фишек от организатора к призам!", "\n➕ Tashkilotchidan sovrinlarga yana {seed} fishka!"),
     "hr_spin": ("🌀 Барабан крутится… {nums}", "🌀 Baraban aylanmoqda… {nums}"),
     "hr_win_dm": ("🎉 Ваш билет №{num} занял {place} место в часовом тираже: +{prize} фишек!", "🎉 Sizning №{num} biletingiz soatlik tirajda {place}-o'rinni egalladi: +{prize} fishka!"),
     "hr_cancel": ("🎰 Тираж часа не состоялся: нужно минимум 2 игрока. Билеты ({tickets}) возвращены.", "🎰 Soat tiraji o'tmadi: kamida 2 o'yinchi kerak. Biletlar ({tickets}) qaytarildi."),
