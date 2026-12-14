@@ -477,11 +477,14 @@ def build_router(cfg: Config, db: DB, subs: SubscriptionChecker) -> Router:
 
     @router.message(Command("give"), F.from_user.id.in_(cfg.admins))
     async def cmd_give(message: Message, command: CommandObject) -> None:
-        """/give СУММА — ответом на сообщение игрока (сумма может быть отрицательной)."""
+        """/give СУММА — ответом на сообщение игрока (сумма может быть отрицательной).
+        В личке с ботом без ответа — начисляет себе."""
         target = message.reply_to_message.from_user if message.reply_to_message else None
+        if target is None and message.chat.type == ChatType.PRIVATE:
+            target = message.from_user
         arg = (command.args or "").strip()
         if not target or not arg.lstrip("-").isdigit():
-            await message.reply("Ответьте на сообщение игрока: /give 500")
+            await message.reply("Ответьте на сообщение игрока: /give 500. В личке с ботом: /give 500 — себе.")
             return
         await user_row(target)
         await db.add_balance(target.id, int(arg))

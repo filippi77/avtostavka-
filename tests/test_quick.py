@@ -162,3 +162,22 @@ def test_total_cards_commands(tmp_path):
         assert "тотал карт 2/3" in posted and "тотал карт 3/2" in posted
 
     run_with_db(tmp_path, body)
+
+
+
+def test_admin_give_to_self_in_dm(tmp_path):
+    from suitbot import bot as botmod
+
+    async def body(db):
+        session = Session()
+        bot = Bot("1:a", session=session)
+        dp = Dispatcher()
+        dp.include_router(botmod.build_router(CFG, db, SubscriptionChecker(CFG)))
+        upd = Update.model_validate({"update_id": 1, "message": {
+            "message_id": 5, "date": datetime.datetime.now(), "text": "/give 100000",
+            "entities": [{"type": "bot_command", "offset": 0, "length": 5}],
+            "chat": {"id": 42, "type": "private"}, "from": {"id": 42, "is_bot": False, "first_name": "Админ"}}})
+        await dp.feed_update(bot, upd)
+        assert (await db.get_user(42))["balance"] == CFG.start_balance + 100_000
+
+    run_with_db(tmp_path, body)
