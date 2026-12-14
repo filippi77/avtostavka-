@@ -151,6 +151,16 @@ CREATE TABLE IF NOT EXISTS purchases (
     price       INTEGER NOT NULL,
     created_at  INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS rep_events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    giver_id    INTEGER NOT NULL,
+    receiver_id INTEGER NOT NULL,
+    chat_id     INTEGER NOT NULL,
+    reward      INTEGER NOT NULL,   -- сколько фишек начислено (0 — лимит получателя на сегодня исчерпан)
+    created_at  INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS rep_receiver ON rep_events(receiver_id, created_at);
+CREATE INDEX IF NOT EXISTS rep_giver ON rep_events(giver_id, created_at);
 CREATE TABLE IF NOT EXISTS hour_tickets (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     round       TEXT NOT NULL,      -- час тиража, «2026-12-13T14»
@@ -861,6 +871,49 @@ class DB:
 
     async def open_drops_older_than(self, ts: int) -> list[aiosqlite.Row]:
         cur = await self.conn.execute("SELECT * FROM drops WHERE closed = 0 AND created_at < ?", (ts,))
+        return await cur.fetchall()
+
+    # --- репутация ----------------------------------------------------------
+
+    async def give_rep(self, giver: int, receiver: int, chat_id: int, reward: int, daily_give: int,
+                       daily_receive: int, pair_hours: int, min_days: int) -> tuple[str, int]:
+        """Плюс к репутации. Возвращает (статус, начислено фишек). Статусы: ok, self, new, giver_limit, pair."""
+        if giver == receiver:
+            return "self", 0
+        now = int(time.time())
+        user = await self.get_user(giver)
+        if user is None or now - user["created_at"] < min_days * 86400:
+            return "new", 0
+        day = now - 86400
+        cur = await self.conn.execute("SELECT COUNT(*) AS n FROM rep_events WHERE giver_id = ? AND created_at >= ?",
+                                      (giver, day))
+        if (await cur.fetchone())["n"] >= daily_give:
+            return "giver_limit", 0
+        cur = await self.conn.execute(
+            "SELECT 1 FROM rep_events WHERE giver_id = ? AND receiver_id = ? AND created_at >= ?",
+            (giver, receiver, now - pair_hours * 3600))
+        if await cur.fetchone():
+            return "pair", 0
+        cur = await self.conn.execute(
+            "SELECT COUNT(*) AS n FROM rep_events WHERE receiver_id = ? AND reward > 0 AND created_at >= ?",
+            (receiver, day))
+        paid = reward if (await cur.fetchone())["n"] < daily_receive else 0
+        await self.conn.execute(
+            "INSERT INTO rep_events(giver_id, receiver_id, chat_id, reward, created_at) VALUES (?, ?, ?, ?, ?)",
+            (giver, receiver, chat_id, paid, now))
+        if paid:
+            await self.conn.execute("UPDATE users SET balance = balance + ? WHERE id = ?", (paid, receiver))
+        await self.conn.commit()
+        return "ok", paid
+
+    async def rep_total(self, user_id: int) -> int:
+        cur = await self.conn.execute("SELECT COUNT(*) AS n FROM rep_events WHERE receiver_id = ?", (user_id,))
+        return (await cur.fetchone())["n"]
+
+    async def rep_top(self, limit: int = 5) -> list[aiosqlite.Row]:
+        cur = await self.conn.execute(
+            "SELECT u.name, COUNT(*) AS rep FROM rep_events e JOIN users u ON u.id = e.receiver_id "
+            "GROUP BY e.receiver_id ORDER BY rep DESC, MIN(e.created_at) LIMIT ?", (limit,))
         return await cur.fetchall()
 
     # --- часовой тираж ------------------------------------------------------

@@ -9,7 +9,7 @@ from aiogram.enums import ChatType
 from aiogram.filters import Command
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
-from . import activity, betting, cards, duels, i18n, lottery, quick, shop
+from . import activity, betting, cards, duels, i18n, lottery, quick, reputation, shop
 from .i18n import t
 from . import tournament as tour
 from .config import Config
@@ -144,6 +144,9 @@ async def panel(cfg: Config, db: DB, bot: Bot) -> tuple[str, InlineKeyboardMarku
     hr_on = await lottery.hour_on(cfg, db)
     rows.append([InlineKeyboardButton(text=f"🎫 Часовой тираж: {'выключить' if hr_on else 'включить'}", callback_data="adm:hour"),
                  InlineKeyboardButton(text="📢 Анонс тиража", callback_data="adm:hournews")])
+    rep_enabled = await reputation.rep_on(cfg, db)
+    rows.append([InlineKeyboardButton(text=f"⭐ Репутация (+{cfg.rep_reward}): {'выключить' if rep_enabled else 'включить'}",
+                                      callback_data="adm:rep")])
     seed = await lottery.hour_seed(cfg, db)
     lines.append(f"Призы тиража: банк билетов − 10% + добавка {seed:,}".replace(",", " "))
     rows.append([InlineKeyboardButton(text=("✅ " if seed == s else "") + ("обычные" if s == 0 else f"+{s:,}".replace(",", " ")),
@@ -436,6 +439,10 @@ def build_router(cfg: Config, db: DB) -> Router:
                     note = "Анонс тиража отправлен и закреплён."
                 except Exception:
                     note = "Анонс тиража отправлен."
+        elif action == "rep":
+            on = await reputation.rep_on(cfg, db)
+            await db.set_state("rep_enabled", "0" if on else "1")
+            note = "Репутация выключена." if on else "Репутация включена."
         elif action == "seed":
             if int(parts[2]) in SEED_OPTIONS:
                 await db.set_state("hour_seed", parts[2])

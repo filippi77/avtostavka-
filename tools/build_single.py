@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MODULES = ["i18n", "parser", "penalty", "config", "db", "betting", "access", "tournament", "rating", "activity", "shop", "duels", "quick", "lottery", "cards", "admin", "bot"]
+MODULES = ["i18n", "parser", "penalty", "config", "db", "betting", "access", "tournament", "rating", "activity", "shop", "duels", "quick", "lottery", "reputation", "cards", "admin", "bot"]
 
 _missing = {p.stem for p in (Path(__file__).resolve().parent.parent / "suitbot").glob("*.py")} - set(MODULES) - {"__init__", "__main__"}
 if _missing:
