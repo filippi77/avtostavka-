@@ -147,14 +147,14 @@ class Config:
     hour_rake: float = float(os.getenv("HOUR_RAKE", "0.1"))  # доля банка, которая не выплачивается
     hour_seed: int = int(os.getenv("HOUR_SEED", "0"))  # добавка от владельца к каждому состоявшемуся тиражу
     # Репутация: «+» или «спасибо» в ответ на сообщение игрока — ему +1 репутации и REP_REWARD фишек.
-    # Защита от накруток: в сутки игрок может поблагодарить не больше REP_DAILY_GIVE раз, одного и того же —
+    # Необязательные лимиты (0 — выключено, по умолчанию их нет): в сутки игрок может поблагодарить не больше REP_DAILY_GIVE раз, одного и того же —
     # раз в REP_PAIR_HOURS часов, а фишки за репутацию получают не больше REP_DAILY_RECEIVE раз в сутки.
     rep_enabled: bool = os.getenv("REP_ENABLED", "1") == "1"
     rep_reward: int = int(os.getenv("REP_REWARD", "1000"))
-    rep_daily_give: int = int(os.getenv("REP_DAILY_GIVE", "3"))
-    rep_daily_receive: int = int(os.getenv("REP_DAILY_RECEIVE", "5"))
-    rep_pair_hours: int = int(os.getenv("REP_PAIR_HOURS", "24"))
-    rep_min_days: int = int(os.getenv("REP_MIN_DAYS", "1"))  # сколько дней аккаунт должен быть в боте, чтобы ставить плюсы
+    rep_daily_give: int = int(os.getenv("REP_DAILY_GIVE", "0"))
+    rep_daily_receive: int = int(os.getenv("REP_DAILY_RECEIVE", "0"))
+    rep_pair_hours: int = int(os.getenv("REP_PAIR_HOURS", "0"))
+    rep_min_days: int = int(os.getenv("REP_MIN_DAYS", "0"))  # сколько дней аккаунт должен быть в боте, чтобы ставить плюсы
     # Магазин за фишки (в личке с ботом).
     shop_enabled: bool = os.getenv("SHOP_ENABLED", "1") == "1"
     shop_badges: tuple[str, ...] = tuple(os.getenv("SHOP_BADGES", "💎,🐉,🦁,⚡️,🔥,🍀,🎩,🦅").split(","))

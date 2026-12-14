@@ -882,22 +882,23 @@ class DB:
             return "self", 0
         now = int(time.time())
         user = await self.get_user(giver)
-        if user is None or now - user["created_at"] < min_days * 86400:
+        if user is None or (min_days and now - user["created_at"] < min_days * 86400):
             return "new", 0
         day = now - 86400
         cur = await self.conn.execute("SELECT COUNT(*) AS n FROM rep_events WHERE giver_id = ? AND created_at >= ?",
                                       (giver, day))
-        if (await cur.fetchone())["n"] >= daily_give:
+        if daily_give and (await cur.fetchone())["n"] >= daily_give:
             return "giver_limit", 0
-        cur = await self.conn.execute(
-            "SELECT 1 FROM rep_events WHERE giver_id = ? AND receiver_id = ? AND created_at >= ?",
-            (giver, receiver, now - pair_hours * 3600))
-        if await cur.fetchone():
-            return "pair", 0
+        if pair_hours:
+            cur = await self.conn.execute(
+                "SELECT 1 FROM rep_events WHERE giver_id = ? AND receiver_id = ? AND created_at >= ?",
+                (giver, receiver, now - pair_hours * 3600))
+            if await cur.fetchone():
+                return "pair", 0
         cur = await self.conn.execute(
             "SELECT COUNT(*) AS n FROM rep_events WHERE receiver_id = ? AND reward > 0 AND created_at >= ?",
             (receiver, day))
-        paid = reward if (await cur.fetchone())["n"] < daily_receive else 0
+        paid = reward if not daily_receive or (await cur.fetchone())["n"] < daily_receive else 0
         await self.conn.execute(
             "INSERT INTO rep_events(giver_id, receiver_id, chat_id, reward, created_at) VALUES (?, ?, ?, ?, ?)",
             (giver, receiver, chat_id, paid, now))

@@ -48,6 +48,18 @@ def test_give_rep_rules(tmp_path):
     run_with_db(tmp_path, body)
 
 
+def test_no_limits_by_default(tmp_path):
+    async def body(db):
+        await db.ensure_user(1, "a", 1000)
+        await db.ensure_user(2, "b", 1000)
+        for _ in range(10):  # один и тот же получатель, без лимитов и без возраста аккаунта
+            assert await db.give_rep(1, 2, -1, 1000, 0, 0, 0, 0) == ("ok", 1000)
+        assert (await db.get_user(2))["balance"] == 11_000 and await db.rep_total(2) == 10
+        assert await db.give_rep(1, 1, -1, 1000, 0, 0, 0, 0) == ("self", 0)  # себе по-прежнему нельзя
+
+    run_with_db(tmp_path, body)
+
+
 def thanks_update(text, giver=7, target=8, bot_target=False, msg_id=20):
     return Update.model_validate({"update_id": msg_id, "message": {
         "message_id": msg_id, "date": datetime.datetime.now(), "text": text,
@@ -72,9 +84,10 @@ def test_thanks_message_gives_reputation_and_chips(tmp_path):
         sent = [c[2] for c in session.calls if c[0] == "SendMessage"]
         assert len(sent) == 1 and "u8" in sent[0] and "+1000" in sent[0].replace(" ", "")
         assert (await db.get_user(8))["balance"] == 1500  # стартовые 500 + 1000
-        await dp.feed_update(bot, thanks_update("+", msg_id=21))  # тому же — повторно не засчитывается
+        await dp.feed_update(bot, thanks_update("+", msg_id=21))  # лимитов нет — засчитывается и повтор
         await dp.feed_update(bot, thanks_update("+", target=99, bot_target=True, msg_id=22))  # боту не засчитывается
         await asyncio.sleep(0)
-        assert len([c for c in session.calls if c[0] == "SendMessage"]) == 1
+        assert len([c for c in session.calls if c[0] == "SendMessage"]) == 2
+        assert (await db.get_user(8))["balance"] == 2500
 
     run_with_db(tmp_path, body)
