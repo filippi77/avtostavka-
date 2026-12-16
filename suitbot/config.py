@@ -67,6 +67,7 @@ class Config:
     payout_deal: float = float(os.getenv("PAYOUT_DEAL", "2.5"))  # «Раздача»: у обоих по 2 карты, игра стоп
     payout_total_cards: float = float(os.getenv("PAYOUT_TOTAL_CARDS", "8"))  # «Тотал карт 2/3»: у игрока 2, у банкира 3
     payout_total_cards_32: float = float(os.getenv("PAYOUT_TOTAL_CARDS_32", "5"))  # «Тотал карт 3/2»
+    payout_total_cards_33: float = float(os.getenv("PAYOUT_TOTAL_CARDS_33", "2.9"))  # «Тотал карт 3/3»
 
     # Карточки игр с кнопками: как часто публиковать (каждую N-ю игру, 0 — выключено;
     # меняется из /admin). Карточка на игру N+1 выходит сразу, как появился пост игры N.
@@ -171,5 +172,6 @@ class Config:
         if kind == "suit":
             return self.payout_suit
         if kind == "cards":
-            return {"22": self.payout_deal, "23": self.payout_total_cards, "32": self.payout_total_cards_32}[pick]
+            return {"22": self.payout_deal, "23": self.payout_total_cards, "32": self.payout_total_cards_32,
+                    "33": self.payout_total_cards_33}[pick]
         return {"P": self.payout_player, "B": self.payout_banker, "T": self.payout_tie}[pick]

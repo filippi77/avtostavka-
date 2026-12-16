@@ -156,8 +156,9 @@ def test_total_cards_commands(tmp_path):
         session = Session()
         await feed(CFG, db, session, "/t23")
         await feed(CFG, db, session, "/t32 100")
+        await feed(CFG, db, session, "/t33 70")
         bets = await db.user_open_bets(7)
-        assert sorted((b["pick"], b["coef"], b["amount"]) for b in bets) == [("23", 8.0, 50), ("32", 5.0, 100)]
+        assert sorted((b["pick"], b["coef"], b["amount"]) for b in bets) == [("23", 8.0, 50), ("32", 5.0, 100), ("33", 2.9, 70)]
         posted = " ".join(c[2] for c in session.calls if c[0] == "SendMessage")
         assert "тотал карт 2/3" in posted and "тотал карт 3/2" in posted
 

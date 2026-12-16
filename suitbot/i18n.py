@@ -493,6 +493,7 @@ TEXTS: dict[str, tuple[str, str]] = {
     "keys_placeholder": ("Быстрая ставка…", "Tezkor stavka…"),
     "cmd_t23": ("Тотал карт 2/3 — у игрока 2, у банкира 3 (×8)", "Jami karta 2/3 — o'yinchida 2, bankirda 3 (×8)"),
     "cmd_t32": ("Тотал карт 3/2 — у игрока 3, у банкира 2 (×5)", "Jami karta 3/2 — o'yinchida 3, bankirda 2 (×5)"),
+    "cmd_t33": ("Тотал карт 3/3 — у обоих по 3 карты (×2.9)", "Jami karta 3/3 — ikkalasida 3 tadan karta (×2.9)"),
     "cmd_ticket": ("🎫 Билет в часовой тираж: /ticket или /ticket 3", "🎫 Soatlik tirajga bilet: /ticket yoki /ticket 3"),
     "tk_ok": ("🎫 {name} · билет {nums} · в тираже {tickets} · банк {pool} · 🏦 {left}", "🎫 {name} · bilet {nums} · tirajda {tickets} · bank {pool} · 🏦 {left}"),
     "tk_limit": ("В этом часе уже максимум билетов ({limit}). Следующий тираж — в начале часа.", "Bu soatda biletlar chegarasi ({limit}). Keyingi tiraj — soat boshida."),

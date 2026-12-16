@@ -72,3 +72,8 @@ def test_cards_bet():
     assert bet_wins("cards", "23", r) and not bet_wins("cards", "22", r)
     r = parse_game("#N8. 8(5♦ 3♦) - 7(Q♠ 7♥)")
     assert bet_wins("cards", "22", r) and not bet_wins("cards", "23", r)
+
+
+def test_cards_bet_three_three():
+    r = parse_game("#N9. 6(2♦ 3♦ K♣) - 5(Q♠ 4♥ A♣)")
+    assert bet_wins("cards", "33", r) and not bet_wins("cards", "23", r)
