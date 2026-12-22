@@ -1,6 +1,7 @@
 // Geocoding über OpenStreetMap Nominatim (kostenlos, max. 1 Anfrage/Sekunde).
 
 import { geocodeQueries } from './address.js';
+import { assess, parseAddress } from './match.js';
 
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
 let last = 0;
@@ -56,23 +57,32 @@ export function toCandidate(x) {
     city: a.city || a.town || a.village || a.municipality || '',
     road: a.road || '',
     houseNumber: a.house_number || '',
+    name: x.name || '',
+    places: [a.city_district, a.suburb, a.borough, a.village, a.hamlet, a.town].filter(Boolean),
   };
 }
 
-const RANK = { house: 0, street: 1, area: 2 };
-
-/** Sucht Koordinaten einer Adresse; bis zu 5 Treffer, genaue Häuser zuerst. */
+/**
+ * Sucht Koordinaten einer Adresse; bis zu 5 Treffer, beste zuerst.
+ * Treffer in einem anderen Ort werden verworfen; 'house' nur bei geprüfter PLZ, Straße und Hausnummer.
+ */
 export async function geocode(address, { country = '', city = '', near = null, lang = 'de', radiusKm = 60 } = {}) {
-  let fallback = [];
+  const want = parseAddress(address, city);
+  const found = [];
+  const seen = new Set();
   for (const q of geocodeQueries(address, city)) {
-    const res = await search(q, { country, near, lang, radiusKm });
-    if (!res.length) continue;
-    const sorted = res.map((r) => ({ ...r, query: q })).sort((a, b) => RANK[a.precision] - RANK[b.precision]);
-    // Genaues Haus gefunden → fertig; sonst weitere Varianten probieren, Straße als Rückfall merken
-    if (sorted[0].precision === 'house' || !/\d/.test(address)) return sorted;
-    if (!fallback.length) fallback = sorted;
+    for (const r of await search(q, { country, near, lang, radiusKm })) {
+      const k = `${r.lat},${r.lon}`;
+      const m = seen.has(k) ? null : assess(want, r);
+      seen.add(k);
+      if (m) found.push({ ...r, ...m, query: q });
+    }
+    found.sort((a, b) => a.score - b.score);
+    if (found[0]?.precision === 'house' || (found[0]?.precision === 'street' && !want.houseNumber)) break;
   }
-  return fallback;
+  // Gibt es Treffer in der richtigen Straße, sind alle anderen nur störend
+  const good = found.filter((r) => r.precision !== 'area');
+  return (good.length ? good : found).slice(0, 5);
 }
 
 export async function reverse(lat, lon, lang = 'de') {

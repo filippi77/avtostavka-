@@ -3,13 +3,14 @@ import { extractAddressList } from './addrlist.js';
 import { parseScan, scanAddress } from './barcode.js';
 import { geocode, reverse } from './geocode.js';
 import { suggest } from './autocomplete.js';
-import { normKey, remember, updatePosition, lookup, searchBook, frequent, pruneBook, autosaveTour, saveNamedTour, restoreStops, today } from './memory.js';
+import { normKey, remember, updatePosition, lookup, searchBook, frequent, pruneBook, autosaveTour, saveNamedTour, restoreStops, today, dropUncheckedPositions, POS_VERSION } from './memory.js';
 import { buildRoute, haversine } from './route.js';
 import { DwellTracker, pruneVisits, visitsCsv } from './visits.js';
 import { NAV_APPS, navLink, appsFor, platformOf, defaultApp, isAppScheme, iosAppLink } from './navigate.js';
 import { recognize, warmUp } from './ocr.js';
 import { LiveScanner, unlockAudio, beep, loadZXing } from './livescan.js';
 import { suggest as suggestFast } from './autocomplete.js';
+import { assess, parseAddress } from './match.js';
 import { t, setLang, getLang, applyI18n, fmtDist, fmtTime } from './i18n.js';
 
 const $ = (s) => document.querySelector(s);
@@ -38,6 +39,7 @@ const Zebra = (() => {
 })();
 
 const defaults = {
+  posVersion: POS_VERSION,
   stops: [],
   route: null,
   hideInstallHint: false,
@@ -67,13 +69,15 @@ function load() {
   let s = null;
   try { s = JSON.parse(localStorage.getItem(KEY)); } catch {}
   if (!s || !Array.isArray(s.stops)) return structuredClone(defaults);
-  s = { ...defaults, ...s, settings: { ...defaults.settings, ...s.settings } };
+  s = { ...defaults, posVersion: 0, ...s, settings: { ...defaults.settings, ...s.settings } };
   if (!NAV_CHOICES.includes(s.settings.nav)) s.settings.nav = defaults.settings.nav;
   if (!['de', 'ru'].includes(s.settings.lang)) s.settings.lang = 'de';
   for (const st of s.stops) if (st.express && !st.service) st.service = 'express';
   // Adressen aus älteren Versionen ins Adressbuch übernehmen
   s.visits = pruneVisits(s.visits || []);
   s.book = s.book || {};
+  // einmalig: ungeprüfte Kartenpunkte älterer Versionen verwerfen und neu suchen
+  dropUncheckedPositions(s);
   if (!Object.keys(s.book).length) for (const st of s.stops) remember(s.book, st);
   // Datum der aktuellen Tour (ältere Versionen: aus dem Erfassungszeitpunkt der Stopps)
   if (!s.tourDate) {
@@ -741,7 +745,7 @@ function pickSuggestion(i) {
 $('#addrInput').addEventListener('input', () => {
   const v = $('#addrInput').value.trim();
   // Text nach einer Auswahl geändert → alte Koordinaten verwerfen
-  if (pickedAddress && v !== pickedAddress) {
+  if ((pickedAddress && v !== pickedAddress) || candidates.length) {
     pickedAddress = '';
     candidates = [];
     $('#candidates').innerHTML = '';
@@ -783,6 +787,11 @@ async function findCandidates({ auto = false } = {}) {
       radiusKm: +state.settings.radius || 50,
       lang: getLang(),
     });
+    // Adresse während der Suche geändert → Treffer gehören nicht mehr dazu
+    if ($('#addrInput').value.trim() !== addr) {
+      candidates = [];
+      return setGeoStatus('');
+    }
   } catch (err) {
     candidates = [];
     return setGeoStatus(t('geocoder_error') + ' (' + (err.message || err) + ')', true);
@@ -790,10 +799,10 @@ async function findCandidates({ auto = false } = {}) {
   if (!candidates.length) return setGeoStatus(t('not_found'), true);
   setGeoStatus(candidates.length === 1 ? t('found_one') : t('found_many', { n: candidates.length }));
   $('#candidates').innerHTML = candidates
-    .map((c, i) => `<li><label><input type="radio" name="cand" value="${i}" ${i === 0 ? 'checked' : ''}><span>${esc(c.label)}${c.precision === 'street' ? `<br><small class="warn">⚠ ${esc(t('street_only_short'))}</small>` : ''}</span></label></li>`)
+    .map((c, i) => `<li><label><input type="radio" name="cand" value="${i}" ${i === 0 ? 'checked' : ''}><span>${esc(c.label)}${c.precision === 'street' ? `<br><small class="warn">⚠ ${esc(t('street_only_short'))}</small>` : c.precision === 'area' ? `<br><small class="warn">⚠ ${esc(t('area_only_short'))}</small>` : ''}</span></label></li>`)
     .join('');
   setAddEnabled(true);
-  if (auto && candidates.length === 1) commitAdd({ stayOpen: true });
+  if (auto && (candidates[0].precision === 'house' || (candidates.length === 1 && candidates[0].precision !== 'area'))) commitAdd({ stayOpen: true });
 }
 
 $('#btnFind').addEventListener('click', () => findCandidates());
@@ -826,10 +835,16 @@ function commitAdd({ withoutCoords = false, next = false, stayOpen = false } = {
   const wasEdit = !!editing;
   if (editing) {
     const oldPrio = prioOf(editing);
+    const moved = normKey(editing.address) !== normKey(address);
     stop = Object.assign(editing, data);
     stop.review = false;
     stop.pending = null;
     if (c) { stop.lat = c.lat; stop.lon = c.lon; stop.geoLabel = c.label; stop.precision = c.precision || ''; }
+    else if (moved) {
+      // neue Adresse ohne gewählten Treffer: alter Kartenpunkt gilt nicht mehr → neu suchen
+      stop.lat = null; stop.lon = null; stop.geoLabel = ''; stop.precision = '';
+      if (!withoutCoords) { stop.pending = 'geo'; geoQueue.push(stop.id); }
+    }
     if (oldPrio !== prioOf(stop)) placeStop(stop);
   } else {
     if (state.stops.some((s) => s.address.toLowerCase() === address.toLowerCase()) && !confirm(t('duplicate'))) return;
@@ -841,6 +856,7 @@ function commitAdd({ withoutCoords = false, next = false, stayOpen = false } = {
   invalidateRoute();
   save();
   render();
+  if (stop.pending === 'geo') pumpQueues();
   if (!wasEdit) toast((isExpress(stop) ? svcChip(stop) + ' · ' : '') + t('added', { a: splitAddr(address).street }));
 
   if (next || stayOpen) {
@@ -1762,11 +1778,14 @@ async function readList(blob) {
 async function geocodeFast(address) {
   const known = lookup(state.book, address);
   if (known?.lat != null) return { lat: known.lat, lon: known.lon, precision: known.precision };
-  const nr = (splitAddr(address).street.match(/(\d+\s?[a-z]?)\s*$/i)?.[1] || '').toLowerCase().replace(/\s/g, '');
+  const want = parseAddress(address, state.settings.city);
   try {
-    const list = await suggestFast(address, { center: searchCenter(), radiusKm: Math.max(+state.settings.radius || 50, 100), lang: getLang(), limit: 5 });
-    const house = list.find((x) => x.kind === 'house' && (!nr || x.hnr === nr));
-    if (house) return { lat: house.lat, lon: house.lon, precision: 'house' };
+    const list = await suggestFast(address, { center: searchCenter(), radiusKm: Math.max(+state.settings.radius || 50, 100), lang: getLang(), limit: 10 });
+    // nur übernehmen, wenn PLZ/Ort, Straße und Hausnummer wirklich passen
+    const house = want.houseNumber && list.find((x) => x.kind === 'house' && assess(want, {
+      road: x.street || x.main.replace(/\s\S+$/, ''), houseNumber: x.hnr, postcode: x.postcode, city: x.city, places: x.places,
+    })?.precision === 'house');
+    if (house) return { lat: house.lat, lon: house.lon, precision: 'house', postcode: house.postcode, city: house.city };
   } catch {}
   const c = await geocode(address, { country: state.settings.country.trim().toLowerCase(), city: state.settings.city, near: searchCenter(), radiusKm: Math.max(+state.settings.radius || 50, 100), lang: getLang() });
   return c[0] ? { lat: c[0].lat, lon: c[0].lon, precision: c[0].precision, postcode: c[0].postcode, city: c[0].city } : null;
@@ -1781,14 +1800,20 @@ async function geoWorker() {
     if (!s) continue;
     updateQuickQueue();
     try {
-      const c = await geocodeFast(s.address);
+      const asked = s.address;
+      const c = await geocodeFast(asked);
+      if (s.address !== asked) {
+        if (s.pending === 'geo' && !geoQueue.includes(s.id)) geoQueue.push(s.id);
+        continue; // inzwischen von Hand geändert
+      }
+      if (s.precision === 'manual') { s.pending = null; continue; } // inzwischen von Hand gesetzt
       if (c) {
         s.lat = c.lat;
         s.lon = c.lon;
         s.precision = c.precision || '';
         if (c.postcode && c.city && !/(^|\D)\d{4,5}\s+\p{L}/u.test(s.address)) s.address += `, ${c.postcode} ${c.city}`;
         remember(state.book, s);
-        s.review = false;
+        s.review = c.precision === 'area'; // Straße nicht gefunden → bitte prüfen
       } else {
         s.review = true;
       }
@@ -1913,9 +1938,12 @@ $('#tourList').addEventListener('click', (e) => {
     const firstDone = state.stops.findIndex((x) => !isOpen(x));
     state.stops.splice(firstDone < 0 ? state.stops.length : firstDone, 0, ...add);
   }
+  // Stopps ohne geprüfte Position neu suchen
+  for (const s of restored) if (!hasPos(s) && state.stops.includes(s)) { s.pending = 'geo'; geoQueue.push(s.id); }
   state.route = null;
   save();
   render();
+  if (geoQueue.length) pumpQueues();
   dlgT.close();
   showView('list');
   toast(t('tour_loaded', { n: restored.length }));
@@ -1948,7 +1976,7 @@ $('#btnClearBook').addEventListener('click', () => {
 
 // Sicherung als Datei (Adressbuch, Touren, Einstellungen, aktuelle Tour)
 $('#btnExport').addEventListener('click', async () => {
-  const data = JSON.stringify({ app: 'delivery', version: 1, exportedAt: new Date().toISOString(), book: state.book, tours: state.tours, settings: state.settings, stops: state.stops, visits: state.visits });
+  const data = JSON.stringify({ app: 'delivery', version: 1, posVersion: state.posVersion, exportedAt: new Date().toISOString(), book: state.book, tours: state.tours, settings: state.settings, stops: state.stops, visits: state.visits });
   const name = `delivery-sicherung-${today()}.json`;
   const file = new File([data], name, { type: 'application/json' });
   try {
@@ -1969,6 +1997,7 @@ $('#importFile').addEventListener('change', async (e) => {
   try {
     const d = JSON.parse(await f.text());
     if (d.app !== 'delivery' || typeof d.book !== 'object') throw new Error('format');
+    dropUncheckedPositions(d);
     // zusammenführen: Adressbuch (höherer Zähler gewinnt), Touren (nach ID)
     for (const [k, v] of Object.entries(d.book || {})) if (!state.book[k] || state.book[k].count < v.count) state.book[k] = v;
     const ids = new Set(state.tours.map((x) => x.id));

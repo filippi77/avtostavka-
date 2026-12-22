@@ -57,6 +57,7 @@ export function toSuggestion(f, center) {
     address,
     street: kind === 'street' ? main : p.street || '',
     postcode: p.postcode || '',
+    places: [p.district, p.locality].filter(Boolean),
     city,
     lat,
     lon,

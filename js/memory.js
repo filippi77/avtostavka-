@@ -15,6 +15,8 @@ export function normKey(address) {
 /** Adresse merken (bzw. Zähler erhöhen). Name/Telefon/Notiz/Position werden übernommen. */
 export function remember(book, stop, { count = true } = {}) {
   if (!stop?.address) return;
+  // ungefähre Position (nur Ort/PLZ-Gebiet) nicht dauerhaft merken
+  if (stop.precision === 'area') stop = { ...stop, lat: null, lon: null, precision: '' };
   const k = normKey(stop.address);
   const e = book[k] || { count: 0 };
   book[k] = {
@@ -67,6 +69,27 @@ export function pruneBook(book, max = 3000) {
   const keys = Object.keys(book);
   if (keys.length <= max) return;
   keys.sort((a, b) => byUse(book[b], book[a])).slice(0, keys.length - max).forEach((k) => delete book[k]);
+}
+
+/**
+ * Ältere Versionen haben ungeprüfte Kartentreffer als "genau" gespeichert (teils im falschen Ort).
+ * Alle nicht von Hand gesetzten Positionen verwerfen; Adresse, Name, Zähler usw. bleiben.
+ * Liefert true, wenn etwas umgestellt wurde.
+ */
+export const POS_VERSION = 2;
+export function dropUncheckedPositions(data) {
+  if (data.posVersion >= POS_VERSION) return false;
+  const lists = [Object.values(data.book || {}), data.stops || [], ...(data.tours || []).map((x) => x.stops || [])];
+  for (const e of lists.flat()) {
+    if (e.precision === 'manual') continue;
+    e.lat = null;
+    e.lon = null;
+    e.precision = '';
+  }
+  for (const s of data.stops || []) if (s.lat == null && s.status === 'pending' && !s.pending) s.pending = 'geo';
+  data.route = null;
+  data.posVersion = POS_VERSION;
+  return true;
 }
 
 /* ---------------- Touren ---------------- */
