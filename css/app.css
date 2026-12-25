@@ -202,7 +202,6 @@ main {
 .done-wrap summary::after { content: "›"; font-size: 18px; transform: rotate(90deg); transition: transform .2s; margin-left: 2px; }
 .done-wrap:not([open]) summary::after { transform: rotate(0); }
 .done-wrap .btn { margin-top: 8px; }
-#btnManual { margin-top: 12px; }
 
 /* ---------- Karte ---------- */
 #map { position: absolute; inset: 0; z-index: 1; background: var(--surface-2); }
@@ -574,9 +573,8 @@ body { background: var(--bg); }
 
 
 /* ---------- Schnellerfassung ---------- */
-.quick-tour { margin-top: 12px; }
-.quick-tour svg, #btnQuickEmpty svg { width: 22px; height: 22px; }
-#btnScanEmpty { width: 100%; max-width: 340px; }
+#btnQuickEmpty svg { width: 22px; height: 22px; }
+#btnScanEmpty, #btnManualEmpty { width: 100%; max-width: 340px; }
 .chip.busy { background: var(--blue-soft); color: var(--blue); }
 .busy-text { color: var(--blue); }
 dialog.quick { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: #000; color: #fff; overflow: hidden; }
@@ -685,7 +683,7 @@ dialog.quick::backdrop { background: #000; }
 .search-bar svg { width: 20px; height: 20px; stroke: var(--muted); fill: none; stroke-width: 2; flex: none; }
 .search-bar input { flex: 1; min-width: 0; border: 0; background: transparent; font: inherit; font-size: 16px; padding: 12px 0; color: inherit; outline: none; }
 body.searching #emptyList, body.searching #nextWrap, body.searching #restWrap, body.searching #doneWrap,
-body.searching #btnAllGoogle, body.searching #allDone, body.searching .quick-tour, body.searching #btnManual { display: none !important; }
+body.searching #btnAllGoogle, body.searching #allDone, body.searching #tourMenu { display: none !important; }
 .depot-row { display: grid; gap: 6px; padding-bottom: 8px; }
 .depot-row[hidden] { display: none; }
 .depot-row .btn { justify-self: start; }
@@ -693,3 +691,27 @@ body.searching #btnAllGoogle, body.searching #allDone, body.searching .quick-tou
 .label-body:has(.pkg-no) > .who, .label-body:has(.pkg-no) > .street { padding-right: 74px; }
 #serviceSeg { display: grid; grid-template-columns: repeat(5, 1fr); }
 #serviceSeg button { padding-left: 2px; padding-right: 2px; font-size: 15px; white-space: nowrap; }
+
+/* ---------- Hauptaktionen der Tour: großer Knopf „Route optimieren“ ---------- */
+.tour-menu { display: grid; gap: 8px; margin-top: 10px; margin-bottom: 10px; }
+.opt-main {
+  width: 100%; min-height: 84px; display: flex; align-items: center; gap: 14px; padding: 12px 16px;
+  border: 0; border-radius: 18px; background: var(--gold); color: var(--on-gold); text-align: left; cursor: pointer;
+  box-shadow: 0 6px 18px rgba(255, 181, 0, .35); transition: transform .08s;
+}
+.opt-main:active { transform: scale(.98); }
+.opt-ic { width: 52px; height: 52px; border-radius: 14px; flex: none; display: grid; place-items: center; background: var(--brand); color: var(--gold); }
+.opt-ic svg { width: 30px; height: 30px; }
+.opt-text { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.opt-text b { font-size: 21px; font-weight: 800; line-height: 1.15; letter-spacing: -.01em; }
+.opt-text small { font-size: 14px; line-height: 1.25; }
+.opt-main.ready { background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 2px var(--green); }
+.opt-main.ready .opt-ic { background: var(--green); color: #fff; }
+.opt-main:disabled { background: var(--surface-2); color: var(--muted); box-shadow: none; cursor: default; transform: none; }
+.opt-main:disabled .opt-ic { background: var(--muted); color: var(--surface); }
+.opt-main.busy .opt-ic svg { animation: optPulse 1s ease-in-out infinite alternate; }
+@keyframes optPulse { from { opacity: .35; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .opt-main.busy .opt-ic svg { animation: none; } }
+.tour-menu-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.menu-btn { min-height: 58px; padding: 0 10px; font-size: 16px; background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1.5px var(--line); }
+.menu-btn svg { color: var(--blue); }

@@ -170,9 +170,8 @@ function render() {
 
   $('#summary').textContent = total ? t('summary', { left: pending.length, done: done.length }) : t('summary_empty');
   $('#progressFill').style.width = total ? (done.length / total) * 100 + '%' : '0';
-  $('#btnOptimizeTop').hidden = pending.filter(hasPos).length < 2;
+  renderTourMenu(pending);
   $('#emptyList').hidden = total > 0;
-  $('#btnManual').hidden = total === 0;
   $('#installHint').hidden = !(IS_IOS && !IS_STANDALONE && !state.hideInstallHint);
   // Suche nach Paketnummer, Straße, Name, Sendungsnummer
   $('#searchBar').hidden = total < 2;
@@ -220,6 +219,23 @@ function render() {
   $('#doneList').innerHTML = done.map((s) => rowHtml(s, null)).join('');
 
   if (map) renderMap();
+}
+
+/** Hauptaktionen oben in der Tour: großer Knopf „Route optimieren“ mit aktuellem Stand */
+let optimizing = false;
+function renderTourMenu(pending = state.stops.filter(isOpen)) {
+  $('#tourMenu').hidden = !state.stops.length;
+  const n = pending.filter(hasPos).length;
+  const r = state.route;
+  const btn = $('#btnOptimizeMain');
+  btn.hidden = !pending.length;
+  btn.disabled = optimizing || n < 2;
+  btn.classList.toggle('ready', !!r && !optimizing);
+  btn.classList.toggle('busy', optimizing);
+  $('#optTitle').textContent = t(optimizing ? 'route_building' : r ? 'opt_ready' : 'optimize');
+  $('#optSub').textContent = n < 2 ? t('opt_need_two')
+    : r ? t('opt_ready_sub', { dist: fmtDist(r.distance), time: fmtTime(r.duration) })
+    : t('opt_sub', { n });
 }
 
 function chipsHtml(s) {
@@ -409,6 +425,7 @@ $('#btnHideHint').addEventListener('click', () => { state.hideInstallHint = true
 
 const dlg = $('#dlgAdd');
 let editing = null;
+let manualMode = false; // von Hand eingeben: „Hinzufügen & nächstes“ bleibt im Adressfeld statt die Kamera zu öffnen
 let scanTracking = '';
 
 function getService() {
@@ -463,6 +480,7 @@ function setAddEnabled(on) {
 
 function openAdd({ edit = null, scan = false, manual = false } = {}) {
   editing = edit;
+  manualMode = manual;
   $('#addTitle').textContent = t(edit ? 'edit_stop' : 'new_parcel') + (edit?.no ? ` · #${edit.no}` : '');
   $('#scanSrc').hidden = !!edit || manual;
   $('#btnAddNext').hidden = !!edit;
@@ -862,7 +880,8 @@ function commitAdd({ withoutCoords = false, next = false, stayOpen = false } = {
   if (next || stayOpen) {
     editing = null;
     resetForm();
-    if (next) startCamera(); // noch innerhalb der Nutzer-Geste (wichtig für iOS)
+    if (next && manualMode) $('#addrInput').focus();
+    else if (next) startCamera(); // noch innerhalb der Nutzer-Geste (wichtig für iOS)
     return;
   }
   dlg.close();
@@ -1167,8 +1186,10 @@ async function optimize() {
   // Express zuerst (wichtig, falls ohne GPS beim ersten Stopp gestartet wird)
   const pending = state.stops.filter((s) => isOpen(s) && hasPos(s)).sort((a, b) => prioOf(a) - prioOf(b));
   if (!pending.length) return toast(t('route_nopoints'));
-  const btns = [$('#btnRoute'), $('#btnOptimizeTop')];
-  btns.forEach((b) => { b.disabled = true; });
+  if (optimizing) return;
+  optimizing = true;
+  $('#btnRoute').disabled = true;
+  renderTourMenu();
   const label = $('#btnRoute span');
   const labelKey = label.dataset.i18n;
   label.textContent = t('route_building');
@@ -1206,12 +1227,14 @@ async function optimize() {
     console.error(err);
     toast(t('route_failed'));
   } finally {
-    btns.forEach((b) => { b.disabled = false; });
+    optimizing = false;
+    $('#btnRoute').disabled = false;
+    renderTourMenu();
     label.textContent = t(labelKey);
   }
 }
 $('#btnRoute').addEventListener('click', optimize);
-$('#btnOptimizeTop').addEventListener('click', optimize);
+$('#btnOptimizeMain').addEventListener('click', optimize);
 
 /* ---------------- Navigation ---------------- */
 
